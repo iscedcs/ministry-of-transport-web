@@ -2356,3 +2356,26 @@ model LogisticsVehicle {
 
   @@index([applicantId])
 }
+
+/// One row each time a sticker is bound to, or taken off, a vehicle or vessel,
+/// in any service. This is what the monthly sticker-usage report counts.
+/// Append-only: a removal is a new row, never an edit, so a month's count does
+/// not change after the month is over. `backfilled` rows were rebuilt from the
+/// pool's own assignedAt date rather than recorded live.
+model StickerAssignment {
+  id          String   @id @default(cuid())
+  /// TRACAS | MASS_TRANSIT | CVR | TOWING | LOGISTICS | MARITIME
+  service     String   @db.VarChar(30)
+  /// ASSIGNED | REMOVED
+  action      String   @db.VarChar(10)
+  stickerCode String   @db.VarChar(500)
+  /// The vehicle / boat the sticker was bound to or taken from.
+  recordId    String
+  actorUserId String?
+  occurredAt  DateTime @default(now())
+  backfilled  Boolean  @default(false)
+
+  @@index([occurredAt])
+  @@index([service, occurredAt])
+  @@index([stickerCode])
+}

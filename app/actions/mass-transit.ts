@@ -37,6 +37,7 @@ import {
 import { inspectionScheduleSchema } from "@/lib/validation-schemas";
 import type { ActionResult } from "@/lib/server-actions-pattern";
 import { checkDuplicatePlateNumber } from "@/lib/plate-validation";
+import { recordStickerEvents, stickerChange } from "@/lib/sticker-ledger";
 
 // ==================== SHARED SCHEMAS ====================
 
@@ -999,6 +1000,11 @@ export async function addVehicle(
       select: { id: true },
     });
 
+    await recordStickerEvents(
+      tx,
+      stickerChange("MASS_TRANSIT", veh.id, null, v.stickerNumber, session.userId),
+    );
+
     const actualTotal = await tx.vehicle.count({
       where: { companyId, removedAt: null },
     });
@@ -1063,6 +1069,17 @@ export async function attachStickerToVehicle(
       where: { id: vehicleId },
       data: { stickerNumber: cleanSticker },
     });
+
+    await recordStickerEvents(
+      tx,
+      stickerChange(
+        "MASS_TRANSIT",
+        vehicleId,
+        vehicle.stickerNumber,
+        cleanSticker,
+        session.userId,
+      ),
+    );
 
     await tx.auditLog.create({
       data: {

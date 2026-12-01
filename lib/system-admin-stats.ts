@@ -21,7 +21,7 @@ import { getSession } from "@/lib/auth";
  */
 
 /** A real value: not null and not an empty string. */
-const hasSticker = { stickerNumber: { not: null }, NOT: { stickerNumber: "" } } as const;
+export const hasSticker = { stickerNumber: { not: null }, NOT: { stickerNumber: "" } } as const;
 
 export interface ServiceVehicleRow {
   key: string;
