@@ -14,6 +14,7 @@
 import { db } from "@/lib/db";
 import { authorize } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
+import { logStickerEvents, stickerChange } from "@/lib/sticker-ledger";
 import { revalidatePath } from "next/cache";
 import { getCvrWriteRoles, getCvrViewRoles, getCvrVinRoles } from "@/lib/cvr-roles";
 import {
@@ -221,6 +222,10 @@ export async function createCvrRegistration(input: CreateCvrRegistrationInput): 
         status: "REGISTERED",
       },
     });
+
+    await logStickerEvents(
+      stickerChange("CVR", vehicle.id, null, v.stickerNumber, authz.session.userId),
+    );
 
     await recordAudit({
       action: "CVR_VEHICLE_ONBOARDED",
@@ -502,6 +507,16 @@ export async function updateCvrVehicle(
       }
     }
 
+    const stickerBefore =
+      input.stickerNumber !== undefined
+        ? (
+            await db.cvrVehicle.findUnique({
+              where: { id: vehicleId },
+              select: { stickerNumber: true },
+            })
+          )?.stickerNumber ?? null
+        : null;
+
     await db.cvrVehicle.update({
       where: { id: vehicleId },
       data: {
@@ -531,6 +546,18 @@ export async function updateCvrVehicle(
         ...(newAssignedDriverId && { assignedDriverId: newAssignedDriverId }),
       },
     });
+
+    if (input.stickerNumber !== undefined) {
+      await logStickerEvents(
+        stickerChange(
+          "CVR",
+          vehicleId,
+          stickerBefore,
+          input.stickerNumber,
+          authz.session.userId,
+        ),
+      );
+    }
 
     await recordAudit({
       action: "CVR_VEHICLE_UPDATED",

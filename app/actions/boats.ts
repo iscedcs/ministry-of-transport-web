@@ -5,6 +5,7 @@ import { MAX_LIST_ROWS } from "@/lib/query-limits";
 import { revalidatePath } from "next/cache";
 import { authorize, FLEET_WRITE_ROLES } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
+import { logStickerEvents, stickerChange } from "@/lib/sticker-ledger";
 
 export interface OnboardBoatInput {
   name: string;
@@ -153,14 +154,24 @@ export async function onboardBoat(input: OnboardBoatInput) {
     });
 
     if (input.stickerId) {
-      await db.boatSticker.update({
+      const bound = await db.boatSticker.update({
         where: { id: input.stickerId },
         data: {
           isAssigned: true,
           assignedBoatId: boat.id,
           assignedAt: new Date(),
         },
+        select: { stickerCode: true, stickerUrl: true },
       });
+      await logStickerEvents(
+        stickerChange(
+          "MARITIME",
+          boat.id,
+          null,
+          bound.stickerCode ?? bound.stickerUrl,
+          authz.session.userId,
+        ),
+      );
     }
 
     await recordAudit({
@@ -192,7 +203,7 @@ export async function assignStickerToBoat(boatId: string, stickerId: string) {
 
     const previousSticker = await db.boatSticker.findFirst({
       where: { assignedBoatId: boatId },
-      select: { stickerCode: true },
+      select: { stickerCode: true, stickerUrl: true },
     });
 
     // Unassign any currently assigned sticker on this boat
@@ -201,16 +212,36 @@ export async function assignStickerToBoat(boatId: string, stickerId: string) {
       data: { isAssigned: false, assignedBoatId: null, assignedAt: null },
     });
 
+    const ledger = stickerChange(
+      "MARITIME",
+      boatId,
+      previousSticker ? (previousSticker.stickerCode ?? previousSticker.stickerUrl) : null,
+      null,
+      authz.session.userId,
+    );
+
     if (stickerId && stickerId !== "none") {
-      await db.boatSticker.update({
+      const rebound = await db.boatSticker.update({
         where: { id: stickerId },
         data: {
           isAssigned: true,
           assignedBoatId: boatId,
           assignedAt: new Date(),
         },
+        select: { stickerCode: true, stickerUrl: true },
       });
+      ledger.push(
+        ...stickerChange(
+          "MARITIME",
+          boatId,
+          null,
+          rebound.stickerCode ?? rebound.stickerUrl,
+          authz.session.userId,
+        ),
+      );
     }
+
+    await logStickerEvents(ledger);
 
     const bound = stickerId && stickerId !== "none";
     await recordAudit({

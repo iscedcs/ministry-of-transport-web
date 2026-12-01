@@ -13,6 +13,7 @@
 import { db } from "@/lib/db";
 import { authorize } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
+import { logStickerEvents, stickerChange } from "@/lib/sticker-ledger";
 import { revalidatePath } from "next/cache";
 import {
   checkDuplicatePlateNumber,
@@ -134,8 +135,14 @@ export async function registerLogisticsApplicant(
           })),
         },
       },
-      select: { id: true },
+      select: { id: true, vehicles: { select: { id: true, stickerNumber: true } } },
     });
+
+    await logStickerEvents(
+      applicant.vehicles.flatMap((veh) =>
+        stickerChange("LOGISTICS", veh.id, null, veh.stickerNumber, authz.session.userId),
+      ),
+    );
 
     await recordAudit({
       action: "LOGISTICS_APPLICANT_REGISTERED",
@@ -185,7 +192,7 @@ export async function addLogisticsVehicle(
     };
   }
 
-  await db.logisticsVehicle.create({
+  const created = await db.logisticsVehicle.create({
     data: {
       applicantId,
       plateNumber,
@@ -196,7 +203,12 @@ export async function addLogisticsVehicle(
       color: blank(vehicle.color),
       stickerNumber: blank(vehicle.stickerNumber),
     },
+    select: { id: true, stickerNumber: true },
   });
+
+  await logStickerEvents(
+    stickerChange("LOGISTICS", created.id, null, created.stickerNumber, authz.session.userId),
+  );
 
   await recordAudit({
     action: "LOGISTICS_VEHICLE_ADDED",

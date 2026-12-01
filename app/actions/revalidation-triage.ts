@@ -29,6 +29,7 @@ import { recordAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
 
 import { checkDuplicatePlateNumber } from "@/lib/plate-validation";
+import { recordStickerEvents, stickerChange } from "@/lib/sticker-ledger";
 import type { VehicleType } from "@prisma/client";
 
 /** Classifying is a filing decision — both HODs and the administrators. */
@@ -302,6 +303,11 @@ export async function addVehicleToRevalidation(
       },
       select: { id: true, registrationNumber: true },
     });
+
+    await recordStickerEvents(
+      tx,
+      stickerChange("MASS_TRANSIT", v.id, null, input.stickerNumber, authz.session.userId),
+    );
 
     const actualTotal = await tx.vehicle.count({
       where: { companyId, removedAt: null },

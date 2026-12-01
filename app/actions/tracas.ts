@@ -19,6 +19,11 @@ import {
   DRIVER_EDIT_ROLES,
 } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
+import {
+  logStickerEvents,
+  stickerChange,
+  type StickerEvent,
+} from "@/lib/sticker-ledger";
 import { findActiveEmbargo, embargoBlockMessage } from "@/lib/tracas-embargo";
 import {
   checkDuplicatePlateNumber,
@@ -443,14 +448,24 @@ export async function onboardTracasVehicle(input: OnboardTracasVehicleInput) {
     });
 
     if (input.stickerId) {
-      await db.tracasSticker.update({
+      const bound = await db.tracasSticker.update({
         where: { id: input.stickerId },
         data: {
           isAssigned: true,
           assignedVehicleId: vehicle.id,
           assignedAt: new Date(),
         },
+        select: { stickerCode: true, stickerUrl: true },
       });
+      await logStickerEvents(
+        stickerChange(
+          "TRACAS",
+          vehicle.id,
+          null,
+          bound.stickerCode ?? bound.stickerUrl,
+          authz.session.userId,
+        ),
+      );
     }
 
     await recordAudit({
@@ -493,11 +508,21 @@ export async function assignStickerToTracasVehicle(
       where: { assignedVehicleId: vehicleId },
     });
     const previousStickerCode = existingVehicleSticker?.stickerCode ?? null;
+    const ledger: StickerEvent[] = [];
     if (existingVehicleSticker) {
       await db.tracasSticker.update({
         where: { id: existingVehicleSticker.id },
         data: { isAssigned: false, assignedVehicleId: null, assignedAt: null },
       });
+      ledger.push(
+        ...stickerChange(
+          "TRACAS",
+          vehicleId,
+          existingVehicleSticker.stickerCode ?? existingVehicleSticker.stickerUrl,
+          null,
+          authz.session.userId,
+        ),
+      );
     }
 
     if (stickerIdentifier && stickerIdentifier.trim() !== "") {
@@ -545,7 +570,19 @@ export async function assignStickerToTracasVehicle(
           },
         });
       }
+
+      ledger.push(
+        ...stickerChange(
+          "TRACAS",
+          vehicleId,
+          null,
+          sticker.stickerCode ?? sticker.stickerUrl,
+          authz.session.userId,
+        ),
+      );
     }
+
+    await logStickerEvents(ledger);
 
     await recordAudit({
       action: stickerIdentifier

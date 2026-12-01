@@ -206,9 +206,14 @@ export function SystemAdminOverviewView({ data }: { data: SystemAdminOverview })
 
       {/* ── Stickers ── */}
       <section className="flex flex-col gap-4">
-        <SectionTitle hint="Pooled stickers are imported ahead of time and bound to a vehicle later; other services record the scanned code on the vehicle.">
-          Stickers
-        </SectionTitle>
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <SectionTitle hint="Pooled stickers are imported ahead of time and bound to a vehicle later; other services record the scanned code on the vehicle.">
+            Stickers
+          </SectionTitle>
+          <Link href="/sticker-usage" className="text-xs font-medium text-primary hover:underline">
+            Monthly usage →
+          </Link>
+        </div>
         <div className="grid gap-4 md:grid-cols-3">
           <StatCard
             label="Assigned to vehicles"

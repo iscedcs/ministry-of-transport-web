@@ -18,6 +18,7 @@
 import { db } from "@/lib/db";
 import { authorize, requireAuth } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
+import { logStickerEvents, stickerChange } from "@/lib/sticker-ledger";
 import { revalidatePath } from "next/cache";
 import {
   TOWING_BASE_WRITE_ROLES,
@@ -109,6 +110,10 @@ export async function registerTowingVan(
       select: { id: true },
     });
 
+    await logStickerEvents(
+      stickerChange("TOWING", van.id, null, blank(input.stickerNumber), authz.session.userId),
+    );
+
     await recordAudit({
       action: "TOWING_VAN_REGISTERED",
       entityType: "TOWING_VAN",
@@ -151,7 +156,7 @@ export async function updateTowingVan(
 
   const existing = await db.towingVan.findUnique({
     where: { id },
-    select: { plateNumber: true },
+    select: { plateNumber: true, stickerNumber: true },
   });
   if (!existing) return { success: false, error: "Towing van not found." };
 
@@ -190,6 +195,16 @@ export async function updateTowingVan(
         lgaId: input.lgaId || null,
       },
     });
+
+    await logStickerEvents(
+      stickerChange(
+        "TOWING",
+        id,
+        existing.stickerNumber,
+        blank(input.stickerNumber),
+        authz.session.userId,
+      ),
+    );
 
     await recordAudit({
       action: "TOWING_VAN_EDITED",
