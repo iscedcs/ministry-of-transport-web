@@ -547,9 +547,28 @@ export async function commissionerApproveRevalidation(
 
   const current = await db.revalidationApplication.findUnique({
     where: { id: applicationId },
-    select: { status: true },
+    select: {
+      status: true,
+      serviceCategory: true,
+      motorPark: { select: { deactivatedAt: true } },
+      massTransitCompany: { select: { deactivatedAt: true } },
+    },
   });
   if (!current) return { success: false, error: "Application not found." };
+
+  // Approving would create the record again. A mass transit approval ignores
+  // the park link, so a park deactivated as the wrong service does not block it.
+  const linked =
+    current.serviceCategory === "MASS_TRANSIT"
+      ? current.massTransitCompany
+      : current.motorPark;
+  if (linked?.deactivatedAt) {
+    return {
+      success: false,
+      error:
+        "The record this application belongs to has been deactivated. Reject this application, or reactivate the record first.",
+    };
+  }
 
   if (current.status !== "PENDING_COMMISSIONER_APPROVAL") {
     return {
@@ -604,7 +623,8 @@ export async function commissionerApproveRevalidation(
   // rather than needing a parallel implementation.
   if (app.serviceCategory === "MASS_TRANSIT") {
     let company = app.massTransitCompanyId
-      ? await db.massTransitCompany.findUnique({
+      ? // findFirst, so a deactivated company is treated as not there.
+        await db.massTransitCompany.findFirst({
           where: { id: app.massTransitCompanyId },
         })
       : null;
@@ -748,7 +768,8 @@ export async function commissionerApproveRevalidation(
   let existingPark = null;
 
   if (app.motorParkId) {
-    existingPark = await db.motorPark.findUnique({ where: { id: app.motorParkId } });
+    // findFirst, so a deactivated park is treated as not there.
+    existingPark = await db.motorPark.findFirst({ where: { id: app.motorParkId } });
   }
 
   if (!existingPark && app.asinNumber) {
@@ -1052,7 +1073,7 @@ export async function getRevalidationTermsDefaults(applicationId: string) {
   if (!app) return { success: false as const, error: "Application not found." };
 
   const park = app.motorParkId
-    ? await db.motorPark.findUnique({
+    ? await db.motorPark.findFirst({
         where: { id: app.motorParkId },
         select: { monthlyLevyAmount: true },
       })

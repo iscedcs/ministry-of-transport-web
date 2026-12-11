@@ -407,6 +407,15 @@ model MotorPark {
   proximityVerdict      String?  @db.VarChar(20)
   proximityNotes        String?  @db.Text
 
+  /// Set when an Admin takes a record made in error out of use. Deactivated
+  /// records are hidden from every list, total and public lookup and cannot be
+  /// changed (see lib/deactivation-filter.ts). The snapshot holds what was
+  /// released or cancelled, so the record can be reactivated.
+  deactivatedAt        DateTime?
+  deactivatedByUserId  String?
+  deactivationReason   String?   @db.Text
+  deactivationSnapshot Json?
+
   // Relations
   applicant     User?                     @relation("ApplicationContact", fields: [contactUserId], references: [id])
   inspections   Inspection[]
@@ -729,6 +738,15 @@ model MassTransitCompany {
   approvedByUserId       String? // Commissioner or PS
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
+
+  /// Set when an Admin takes a record made in error out of use. Deactivated
+  /// records are hidden from every list, total and public lookup and cannot be
+  /// changed (see lib/deactivation-filter.ts). The snapshot holds what was
+  /// released or cancelled, so the record can be reactivated.
+  deactivatedAt        DateTime?
+  deactivatedByUserId  String?
+  deactivationReason   String?   @db.Text
+  deactivationSnapshot Json?
 
   // Relations
   applicant             User?                      @relation("ApplicationContact", fields: [contactUserId], references: [id])
@@ -2068,9 +2086,10 @@ model CvrLga {
   /// compass direction for LGAs that split North/South/East/West.
   abbreviation String? @db.VarChar(10)
 
-  towns      CvrTown[]
-  vehicles   CvrVehicle[]
-  towingVans TowingVan[]
+  towns         CvrTown[]
+  vehicles      CvrVehicle[]
+  rteanVehicles RteanVehicle[]
+  towingVans    TowingVan[]
 
   @@unique([name, state])
   @@index([state])
@@ -2083,10 +2102,11 @@ model CvrTown {
   state String @default("Anambra")
   lgaId String
 
-  lga        CvrLga       @relation(fields: [lgaId], references: [id])
-  fromRoutes CvrRoute[]   @relation("RouteFromTown")
-  toRoutes   CvrRoute[]   @relation("RouteToTown")
-  vehicles   CvrVehicle[]
+  lga           CvrLga         @relation(fields: [lgaId], references: [id])
+  fromRoutes    CvrRoute[]     @relation("RouteFromTown")
+  toRoutes      CvrRoute[]     @relation("RouteToTown")
+  vehicles      CvrVehicle[]
+  rteanVehicles RteanVehicle[]
 
   @@unique([name, lgaId])
   @@index([lgaId])
@@ -2378,4 +2398,106 @@ model StickerAssignment {
   @@index([occurredAt])
   @@index([service, occurredAt])
   @@index([stickerCode])
+}
+
+/// RTEAN (Road Transport Employers Association of Nigeria): its own register of
+/// vehicles and drivers, run the same way as commercial vehicle registration.
+/// Shares the LGA / town reference data and the category enums with it.
+model RteanVehicle {
+  id String @id @default(cuid())
+
+  // ── Vehicle Information ──
+  plateNumber   String             @unique
+  chassisNumber String             @unique
+  category      CvrVehicleCategory
+  make          String?
+  model         String?
+  year          String?            @db.VarChar(4)
+  vehicleType   String?            @db.VarChar(80)
+  asinNumber    String?
+  tCode         String?
+  color         String?
+  vehicleStatus String?            @db.VarChar(50)
+  /// Physical sticker code scanned/typed by enumerator at the time of attachment.
+  stickerNumber String?            @db.VarChar(100)
+
+  // ── RTEAN membership (optional) ──
+  membershipNumber String? @db.VarChar(80)
+  branch           String? @db.VarChar(120)
+
+  // ── Owner Information (all optional per spec) ──
+  ownerName          String?
+  ownerPhone         String?
+  ownerAddress       String? @db.Text
+  ownerGender        String? @db.VarChar(10)
+  ownerMaritalStatus String? @db.VarChar(20)
+  ownerWhatsApp      String?
+
+  // ── Operational Information ──
+  operationType CvrOperationType?
+  townId        String?
+  lgaId         String?
+  /// Populated only when operationType = INTERSTATE
+  fromTownId    String?
+  /// Populated only when operationType = INTERSTATE
+  toTownId      String?
+
+  // ── Stage 2: Vehicle Identification Number ──
+  // Format: RTEAN/<LGA>/<Town>/<serial padded to 3><CategoryLetter>
+  // Example: RTEAN/AWS/Awka/001B
+  vin                 String?   @unique
+  vinAssignedAt       DateTime?
+  vinAssignedByUserId String?
+
+  // ── Registration Status ──
+  status CvrRegistrationStatus @default(DRAFT)
+
+  // ── Driver link ──
+  assignedDriverId String?
+
+  // ── Audit ──
+  capturedByUserId String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  driver RteanDriver? @relation(fields: [assignedDriverId], references: [id], onDelete: SetNull)
+  town   CvrTown?     @relation(fields: [townId], references: [id])
+  lga    CvrLga?      @relation(fields: [lgaId], references: [id])
+
+  @@index([status])
+  @@index([category])
+  @@index([capturedByUserId])
+  @@index([lgaId])
+  @@index([townId])
+  @@index([assignedDriverId])
+}
+
+model RteanDriver {
+  id String @id @default(cuid())
+
+  // ── Driver Information ──
+  fullName           String
+  residentialAddress String  @db.Text
+  phoneNumber        String
+  gender             String  @db.VarChar(10)
+  state              String?
+  city               String?
+
+  // ── Next of Kin ──
+  nokFullName     String?
+  nokPhoneNumber  String?
+  nokRelationship String?
+
+  // ── Passport photograph (stored in DO Spaces, rtean-passports folder) ──
+  passportPhotoUrl String? @db.VarChar(500)
+
+  // ── Audit ──
+  capturedByUserId String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  vehicles RteanVehicle[]
+
+  @@index([capturedByUserId])
+  @@index([phoneNumber])
 }

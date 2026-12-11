@@ -21,6 +21,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
+import { INCLUDING_DEACTIVATED } from "@/lib/deactivation-filter";
 import { isRevalidation } from "@/lib/application-type";
 import { createRevalidationFromApplication } from "@/lib/revalidation-from-application";
 import { getNumberSetting } from "@/lib/system-config";
@@ -1388,7 +1389,7 @@ export async function issuePermitToBuild(
   // Generate permit number: MOT/PTB/{year}/{sequence}
   const year = new Date().getFullYear();
   const count = await db.motorPark.count({
-    where: { permitNumber: { startsWith: `MOT/PTB/${year}/` } },
+    where: { permitNumber: { startsWith: `MOT/PTB/${year}/` }, ...INCLUDING_DEACTIVATED },
   });
   const permitNumber = `MOT/PTB/${year}/${String(count + 1).padStart(4, "0")}`;
 
@@ -1690,7 +1691,7 @@ export async function issueFinalApproval(
   if (!permitNumber) {
     const year = now.getFullYear();
     const count = await db.motorPark.count({
-      where: { permitNumber: { startsWith: `MOT/APP/${year}/` } },
+      where: { permitNumber: { startsWith: `MOT/APP/${year}/` }, ...INCLUDING_DEACTIVATED },
     });
     permitNumber = `MOT/APP/${year}/${String(count + 1).padStart(4, "0")}`;
   }

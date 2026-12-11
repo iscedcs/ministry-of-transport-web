@@ -11,6 +11,7 @@
 
 import { PrismaClient } from "@prisma/client";
 import { PrismaNeon } from "@prisma/adapter-neon";
+import { hideDeactivated } from "./deactivation-filter";
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
@@ -22,18 +23,20 @@ function createPrismaClient(): PrismaClient {
     throw new Error("DATABASE_URL environment variable is not set");
   }
   const adapter = new PrismaNeon({ connectionString });
-  return new PrismaClient({
+  const client = new PrismaClient({
     adapter,
     log:
       process.env.NODE_ENV === "development"
         ? ["query", "error", "warn"]
         : ["error"],
   });
+  // Deactivated parks and companies are hidden everywhere by default.
+  return client.$extends(hideDeactivated) as unknown as PrismaClient;
 }
 
 function getDb(): PrismaClient {
   if (process.env.NODE_ENV !== "production") {
-    if (!globalForPrisma.prisma || !("tracasVehicle" in globalForPrisma.prisma)) {
+    if (!globalForPrisma.prisma?.tracasVehicle) {
       globalForPrisma.prisma = createPrismaClient();
     }
     return globalForPrisma.prisma;

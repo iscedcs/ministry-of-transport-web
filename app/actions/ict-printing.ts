@@ -1,6 +1,7 @@
 "use server";
 
 import { enforcementDisplayCode, operationLgaOf } from "@/lib/enforcement-code";
+import { enforcementTypeLabel } from "@/lib/enforcement-type";
 import { db } from "@/lib/db";
 import { authorize } from "@/lib/auth";
 import { PRINTING_PAGE_SIZE } from "@/lib/query-limits";
@@ -227,7 +228,7 @@ const vehicleSource: QueueSource<{
 };
 
 /**
- * Park monitor badges — the Special Enforcement Unit. Only approved
+ * Park monitor badges — the enforcement units. Only approved
  * applications with an issued ID card belong in the queue.
  */
 const parkMonitorSource: QueueSource<{
@@ -241,6 +242,7 @@ const parkMonitorSource: QueueSource<{
   createdAt: Date;
   idCardPhotoUrl: string | null;
   idCode: string | null;
+  enforcementType: string;
 }> = {
   where: (terms) => ({
     status: "APPROVED",
@@ -272,6 +274,7 @@ const parkMonitorSource: QueueSource<{
         createdAt: true,
         idCardPhotoUrl: true,
         idCode: true,
+        enforcementType: true,
       },
     }) as never,
   // The name was previously assembled from firstName and a lastName that does
@@ -283,7 +286,7 @@ const parkMonitorSource: QueueSource<{
     title:
       [m.firstName, m.otherNames, m.surname].filter(Boolean).join(" ").trim() ||
       "Park Staff Monitor",
-    subtitle: `Special Enforcement Unit · ${operationLgaOf(m)}`,
+    subtitle: `${enforcementTypeLabel(m.enforcementType)} · ${operationLgaOf(m)}`,
     refOrCode: `ID: ${enforcementDisplayCode(m)}`,
     issueDate: m.createdAt,
     status: m.status,
@@ -361,10 +364,12 @@ const parkStaffSource: QueueSource<{
 }> = {
   where: (terms) => ({
     status: "ACTIVE",
+    motorPark: { deactivatedAt: null },
     ...wordFilter(terms, (t) => [
       { name: like(t) },
       { securityCode: like(t) },
-      { parkSerialNumber: like(t) },
+      // A number column, so it can only be matched exactly.
+      ...(/^\d{1,6}$/.test(t) ? [{ parkSerialNumber: Number(t) }] : []),
       { role: like(t) },
       { motorPark: { businessName: like(t) } },
     ]),

@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { getSession } from "@/lib/auth";
+import { canAccessParkStaff } from "@/lib/park-access";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -7,6 +9,8 @@ import Image from "next/image";
 
 export default async function ParkStaffListPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const session = await getSession();
+  if (!session || !(await canAccessParkStaff(session, id))) notFound();
   
   const park = await db.motorPark.findUnique({
     where: { id },

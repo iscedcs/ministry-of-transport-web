@@ -18,6 +18,8 @@ import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { DeactivateRecord } from "@/components/deactivation/deactivate-record";
+import { DEACTIVATION_ROLES } from "@/lib/deactivation-roles";
 import { getRevalidationForPark } from "@/lib/park-approval-origin";
 import { OwnerCompletionPanel } from "@/components/field-capture/owner-completion-panel";
 import {
@@ -1652,6 +1654,10 @@ export default async function MotorParkDetailPage({ params }: PageProps) {
           <FeeHistory fees={park.fees} />
         </CardContent>
       </Card>
+
+      {DEACTIVATION_ROLES.includes(session.role) && (
+        <DeactivateRecord kind="park" id={park.id} name={park.businessName} />
+      )}
     </div>
   );
 }

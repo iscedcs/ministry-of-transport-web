@@ -22,6 +22,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { INCLUDING_DEACTIVATED } from "@/lib/deactivation-filter";
 import { nextParkIds, terminalDesignation } from "@/lib/park-id";
 import { isRevalidation } from "@/lib/application-type";
 import { createRevalidationFromApplication } from "@/lib/revalidation-from-application";
@@ -1953,7 +1954,7 @@ export async function issuePermitToOperate(
   const year = new Date().getFullYear();
   const prefix = isTemporal ? "ANS-MOT-MTT" : "ANS-MOT-MTC";
   const count = await db.massTransitCompany.count({
-    where: { permitNumber: { startsWith: `${prefix}-${year}/` } },
+    where: { permitNumber: { startsWith: `${prefix}-${year}/` }, ...INCLUDING_DEACTIVATED },
   });
   const permitNumber = `${prefix}-${year}/${String(count + 1).padStart(5, "0")}`;
 

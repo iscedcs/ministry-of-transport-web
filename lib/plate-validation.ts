@@ -3,6 +3,7 @@
  *
  * Enforces cross-module uniqueness across:
  * - CvrVehicle (Commercial Vehicle Registration)
+ * - RteanVehicle (RTEAN Register)
  * - TracasVehicle (TRACAS Fleet)
  * - Vehicle (Mass Transit Operators)
  * - VehicleSubmission (Pending Mass Transit Submissions)
@@ -13,6 +14,7 @@ import { db } from "@/lib/db";
 
 export type VehicleModuleSource =
   | "Commercial Vehicle Registration (CVR)"
+  | "RTEAN Register"
   | "TRACAS Fleet"
   | "Mass Transit Fleet"
   | "Mass Transit Submission"
@@ -20,6 +22,7 @@ export type VehicleModuleSource =
 
 export interface PlateExclusionOptions {
   cvrVehicleId?: string;
+  rteanVehicleId?: string;
   tracasVehicleId?: string;
   massTransitVehicleId?: string;
   logisticsVehicleId?: string;
@@ -98,8 +101,8 @@ export function getPlateSearchVariants(plate: string): string[] {
 
 /**
  * Checks whether a plate number is already registered across any vehicle module.
- * Queries CvrVehicle, TracasVehicle, Vehicle, and VehicleSubmission with case-insensitive
- * matching across all formatting variants.
+ * Queries every vehicle register with case-insensitive matching across all
+ * formatting variants.
  */
 export async function checkDuplicatePlateNumber(
   plate: string,
@@ -119,6 +122,11 @@ export async function checkDuplicatePlateNumber(
   const cvrWhere = {
     OR: variants.map((v) => ({ plateNumber: { equals: v, mode: "insensitive" as const } })),
     ...(exclude?.cvrVehicleId ? { id: { not: exclude.cvrVehicleId } } : {}),
+  };
+
+  const rteanWhere = {
+    OR: variants.map((v) => ({ plateNumber: { equals: v, mode: "insensitive" as const } })),
+    ...(exclude?.rteanVehicleId ? { id: { not: exclude.rteanVehicleId } } : {}),
   };
 
   const tracasWhere = {
@@ -148,8 +156,8 @@ export async function checkDuplicatePlateNumber(
     ...(exclude?.logisticsVehicleId ? { id: { not: exclude.logisticsVehicleId } } : {}),
   };
 
-  // Perform parallel checks across all 5 registries
-  const [cvrMatch, tracasMatch, vehicleMatch, submissionMatch, logisticsMatch] =
+  // Perform parallel checks across all 6 registries
+  const [cvrMatch, tracasMatch, vehicleMatch, submissionMatch, logisticsMatch, rteanMatch] =
     await Promise.all([
       db.cvrVehicle.findFirst({
         where: cvrWhere,
@@ -171,6 +179,10 @@ export async function checkDuplicatePlateNumber(
         where: logisticsWhere,
         select: { id: true, plateNumber: true },
       }),
+      db.rteanVehicle.findFirst({
+        where: rteanWhere,
+        select: { id: true, plateNumber: true },
+      }),
     ]);
 
   if (cvrMatch) {
@@ -180,6 +192,16 @@ export async function checkDuplicatePlateNumber(
       matchedPlate: cvrMatch.plateNumber,
       vehicleId: cvrMatch.id,
       message: `Plate number "${cvrMatch.plateNumber}" is already registered under Commercial Vehicle Registration (CVR). Duplicate plate numbers are not permitted.`,
+    };
+  }
+
+  if (rteanMatch) {
+    return {
+      isTaken: true,
+      module: "RTEAN Register",
+      matchedPlate: rteanMatch.plateNumber,
+      vehicleId: rteanMatch.id,
+      message: `Plate number "${rteanMatch.plateNumber}" is already registered in the RTEAN Register. Duplicate plate numbers are not permitted.`,
     };
   }
 

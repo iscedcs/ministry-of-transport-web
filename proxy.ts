@@ -119,7 +119,7 @@ const ROLE_DENIED_PREFIXES: Record<string, string[]> = {
   // Data Export and system controls stay with the System Admin. The export
   // page is a client component, so the route itself must be blocked.
   ADMIN: ["/admin/config", "/admin/export"],
-  TRACAS_MD: ["/admin/", "/payments/", "/payment/", "/inspections/", "/commercial-vehicles"],
+  TRACAS_MD: ["/admin/", "/payments/", "/payment/", "/inspections/", "/commercial-vehicles", "/rtean"],
   ICT_OFFICER_TRACAS: [
     "/admin/",
     "/payments/",
@@ -129,6 +129,7 @@ const ROLE_DENIED_PREFIXES: Record<string, string[]> = {
     "/fleet-operators/",
     "/boats",
     "/commercial-vehicles",
+    "/rtean",
   ],
 };
 

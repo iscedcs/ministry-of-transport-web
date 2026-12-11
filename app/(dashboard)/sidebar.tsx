@@ -11,6 +11,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { UserRole } from "@prisma/client";
+import { NURTW_VERIFY_ROLES } from "@/lib/nurtw-roles";
+import { DEACTIVATION_ROLES } from "@/lib/deactivation-roles";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { ROLE_LABELS } from "@/lib/utils/labels";
@@ -116,6 +118,30 @@ const NAV_ITEMS: NavItem[] = [
     href: "/commercial-vehicles",
     icon: "🚛",
     allowedRoles: [] as unknown as "ALL",
+  },
+
+  // ── RTEAN Module ── same people as Commercial Vehicles (see lib/rtean-roles.ts)
+  {
+    label: "RTEAN",
+    href: "/rtean",
+    icon: "🚐",
+    allowedRoles: [] as unknown as "ALL",
+  },
+
+  // ── NURTW verification (read-only checks against the Union's register) ──
+  {
+    label: "NURTW Check",
+    href: "/nurtw",
+    icon: "🔎",
+    allowedRoles: NURTW_VERIFY_ROLES,
+  },
+
+  // ── Records taken out of use (parks and companies made in error) ──
+  {
+    label: "Deactivated",
+    href: "/admin/deactivated-records",
+    icon: "🚫",
+    allowedRoles: DEACTIVATION_ROLES,
   },
 
   // ── Logistics Module ──
@@ -348,7 +374,8 @@ export function DashboardSidebar({
       return hasTracasAccess(role);
     }
     // CVR visibility is dynamic — merge base roles with admin-configured extras.
-    if (item.href === "/commercial-vehicles") {
+    // RTEAN follows the same list.
+    if (item.href === "/commercial-vehicles" || item.href === "/rtean") {
       const effective = cvrAllowedRoles ?? [];
       return effective.includes(role);
     }

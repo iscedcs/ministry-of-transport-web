@@ -125,6 +125,9 @@ export async function getSystemAdminOverview(): Promise<SystemAdminOverview | nu
     cvrVehicles,
     cvrByStatus,
     cvrWithSticker,
+    rteanVehicles,
+    rteanByStatus,
+    rteanWithSticker,
     towingVans,
     towingPermitted,
     towingWithSticker,
@@ -162,6 +165,7 @@ export async function getSystemAdminOverview(): Promise<SystemAdminOverview | nu
     enforcementGroups,
     tracasDrivers,
     cvrDrivers,
+    rteanDrivers,
     massTransitDrivers,
     boatRiders,
 
@@ -181,6 +185,9 @@ export async function getSystemAdminOverview(): Promise<SystemAdminOverview | nu
     db.cvrVehicle.count(),
     db.cvrVehicle.groupBy({ by: ["status"], _count: { _all: true } }),
     db.cvrVehicle.count({ where: hasSticker }),
+    db.rteanVehicle.count(),
+    db.rteanVehicle.groupBy({ by: ["status"], _count: { _all: true } }),
+    db.rteanVehicle.count({ where: hasSticker }),
     db.towingVan.count(),
     db.towingVan.count({ where: { status: "PERMIT_ISSUED" } }),
     db.towingVan.count({ where: hasSticker }),
@@ -208,8 +215,8 @@ export async function getSystemAdminOverview(): Promise<SystemAdminOverview | nu
     db.user.count({ where: { role: { notIn: [...NON_STAFF_ROLES] } } }),
     db.user.count({ where: { role: "EXTERNAL_APPLICANT" } }),
     db.user.groupBy({ by: ["role"], _count: { _all: true } }),
-    db.parkStaff.count(),
-    db.parkStaff.count({ where: { status: "ACTIVE" } }),
+    db.parkStaff.count({ where: { motorPark: { deactivatedAt: null } } }),
+    db.parkStaff.count({ where: { status: "ACTIVE", motorPark: { deactivatedAt: null } } }),
     db.parkMonitorApplication.count({ where: { status: "APPROVED", idCardIssued: true } }),
     db.parkMonitorApplication.count({
       where: { status: { in: ["SUBMITTED", "UNDER_REVIEW", "WAITLISTED"] } },
@@ -217,7 +224,8 @@ export async function getSystemAdminOverview(): Promise<SystemAdminOverview | nu
     db.enforcementGroup.count(),
     db.tracasDriver.count(),
     db.cvrDriver.count(),
-    db.driver.count(),
+    db.rteanDriver.count(),
+    db.driver.count({ where: { company: { deactivatedAt: null } } }),
     db.boatRider.count(),
 
     db.payment.aggregate({ where: { status: "COMPLETED" }, _sum: { amount: true }, _count: { _all: true } }),
@@ -239,6 +247,7 @@ export async function getSystemAdminOverview(): Promise<SystemAdminOverview | nu
 
   const letter = (s: string) => tracasByLetter.find((g) => g.letterStatus === s)?._count._all ?? 0;
   const cvr = (s: string) => cvrByStatus.find((g) => g.status === s)?._count._all ?? 0;
+  const rtean = (s: string) => rteanByStatus.find((g) => g.status === s)?._count._all ?? 0;
 
   const byService: ServiceVehicleRow[] = [
     {
@@ -274,6 +283,18 @@ export async function getSystemAdminOverview(): Promise<SystemAdminOverview | nu
         { label: "Identified (VIN)", count: cvr("IDENTIFIED") },
         { label: "Registered", count: cvr("REGISTERED") },
         { label: "Draft", count: cvr("DRAFT") },
+      ],
+    },
+    {
+      key: "rtean",
+      label: "RTEAN",
+      href: "/rtean",
+      vehicles: rteanVehicles,
+      withSticker: rteanWithSticker,
+      breakdown: [
+        { label: "Identified (VIN)", count: rtean("IDENTIFIED") },
+        { label: "Registered", count: rtean("REGISTERED") },
+        { label: "Draft", count: rtean("DRAFT") },
       ],
     },
     {
@@ -318,6 +339,7 @@ export async function getSystemAdminOverview(): Promise<SystemAdminOverview | nu
   const drivers = [
     { label: "TRACAS drivers", count: tracasDrivers },
     { label: "Commercial (CVR) drivers", count: cvrDrivers },
+    { label: "RTEAN drivers", count: rteanDrivers },
     { label: "Mass transit drivers", count: massTransitDrivers },
     { label: "Boat riders", count: boatRiders },
   ];

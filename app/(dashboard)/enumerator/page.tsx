@@ -29,6 +29,16 @@ const MODULES = [
     ],
   },
   {
+    href: "/rtean",
+    icon: "🚐",
+    title: "RTEAN",
+    description: "Onboard RTEAN members' vehicles and drivers.",
+    statKeys: [
+      { key: "rteanVehicles", label: "Vehicles" },
+      { key: "rteanDrivers", label: "Drivers" },
+    ],
+  },
+  {
     href: "/tracas",
     icon: "🚏",
     title: "TRACAS Fleet",
@@ -82,6 +92,12 @@ const SERVICES = [
     icon: "🚛",
     title: "Commercial Vehicle",
     description: "Register commercial vehicle, driver, and operational route.",
+  },
+  {
+    href: "/rtean/register",
+    icon: "🚐",
+    title: "RTEAN vehicle",
+    description: "Register an RTEAN vehicle, driver, and operational route.",
   },
   {
     href: "/motor-parks/apply",
@@ -155,6 +171,8 @@ export default async function EnumeratorDashboardPage() {
             <h3 className="text-3xl font-bold text-foreground mt-1">
               {stats.cvrVehicles +
                 stats.cvrDrivers +
+                stats.rteanVehicles +
+                stats.rteanDrivers +
                 stats.tracasVehicles +
                 stats.tracasDrivers +
                 stats.boats +

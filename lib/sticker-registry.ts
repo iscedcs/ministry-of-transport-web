@@ -253,6 +253,43 @@ const STICKER_SOURCES: StickerSource[] = [
       };
     },
   },
+  {
+    key: "rtean",
+    async resolve(m) {
+      const v = await db.rteanVehicle.findFirst({
+        where: { OR: stickerFilters(m).map((f) => ({ stickerNumber: f })) },
+        select: {
+          plateNumber: true,
+          category: true,
+          vehicleType: true,
+          make: true,
+          model: true,
+          vin: true,
+          membershipNumber: true,
+          branch: true,
+        },
+      });
+      if (!v) return null;
+      const authorised = !!v.vin;
+      return {
+        service: "RTEAN",
+        summary: {
+          service: "RTEAN Vehicle",
+          title: v.plateNumber,
+          authorised,
+          statusLabel: authorised ? "Identified" : "Pending identification",
+          facts: [
+            { label: "Category", value: v.category },
+            { label: "Vehicle type", value: v.vehicleType },
+            { label: "Make / model", value: [v.make, v.model].filter(Boolean).join(" ") },
+            { label: "VIN", value: v.vin },
+            { label: "RTEAN membership no.", value: v.membershipNumber },
+            { label: "RTEAN branch", value: v.branch },
+          ],
+        },
+      };
+    },
+  },
 ];
 
 /** Resolve a scanned value against every registered source. */

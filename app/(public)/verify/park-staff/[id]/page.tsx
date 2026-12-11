@@ -11,7 +11,8 @@ export default async function VerifyParkStaffPage({ params }: { params: Promise<
     include: { motorPark: true }
   });
 
-  if (!staff) notFound();
+  // A deactivated park's staff cards stop verifying along with the park.
+  if (!staff || staff.motorPark.deactivatedAt) notFound();
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">

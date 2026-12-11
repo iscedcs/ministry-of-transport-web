@@ -440,6 +440,34 @@ export async function updateCvrVehicle(
       select: { assignedDriverId: true },
     });
 
+    // If plate number is being updated, verify it doesn't clash with any vehicle across all modules
+    if (input.plateNumber !== undefined && input.plateNumber.trim()) {
+      const plateCheck = await checkDuplicatePlateNumber(input.plateNumber, {
+        cvrVehicleId: vehicleId,
+      });
+      if (plateCheck.isTaken) {
+        return {
+          success: false,
+          error: plateCheck.message || `Plate number ${input.plateNumber} is already registered.`,
+        };
+      }
+    }
+
+    // If chassis number is being updated, verify uniqueness in CVR
+    if (input.chassisNumber !== undefined && input.chassisNumber.trim()) {
+      const chassisUpper = input.chassisNumber.trim().toUpperCase();
+      const existingChassis = await db.cvrVehicle.findFirst({
+        where: { chassisNumber: chassisUpper, id: { not: vehicleId } },
+        select: { id: true },
+      });
+      if (existingChassis) {
+        return {
+          success: false,
+          error: `Chassis number ${input.chassisNumber} is already registered.`,
+        };
+      }
+    }
+
     // If driver details are provided, update existing driver or create new driver
     let newAssignedDriverId: string | undefined = undefined;
     if (input.driver) {
@@ -476,34 +504,6 @@ export async function updateCvrVehicle(
           },
         });
         newAssignedDriverId = createdDriver.id;
-      }
-    }
-
-    // If plate number is being updated, verify it doesn't clash with any vehicle across all modules
-    if (input.plateNumber !== undefined && input.plateNumber.trim()) {
-      const plateCheck = await checkDuplicatePlateNumber(input.plateNumber, {
-        cvrVehicleId: vehicleId,
-      });
-      if (plateCheck.isTaken) {
-        return {
-          success: false,
-          error: plateCheck.message || `Plate number ${input.plateNumber} is already registered.`,
-        };
-      }
-    }
-
-    // If chassis number is being updated, verify uniqueness in CVR
-    if (input.chassisNumber !== undefined && input.chassisNumber.trim()) {
-      const chassisUpper = input.chassisNumber.trim().toUpperCase();
-      const existingChassis = await db.cvrVehicle.findFirst({
-        where: { chassisNumber: chassisUpper, id: { not: vehicleId } },
-        select: { id: true },
-      });
-      if (existingChassis) {
-        return {
-          success: false,
-          error: `Chassis number ${input.chassisNumber} is already registered.`,
-        };
       }
     }
 

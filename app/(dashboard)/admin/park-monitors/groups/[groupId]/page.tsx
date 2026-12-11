@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/card";
 import {
   ENFORCEMENT_GROUP_MIN_MEMBERS,
+  canonicalEnforcementType,
+  enforcementTypeCodes,
   enforcementTypeLabel,
 } from "@/lib/enforcement-type";
 import {
@@ -53,14 +55,21 @@ export default async function EnforcementGroupPage({
   });
   if (!group) notFound();
 
-  const eligible = canGroup
-    ? await db.parkMonitorApplication.findMany({
-        where: { status: "APPROVED", groupId: null },
-        orderBy: [{ surname: "asc" }, { firstName: "asc" }],
-        take: 1000,
-        select: { id: true, firstName: true, surname: true, lga: true },
-      })
-    : [];
+  // Only people assigned to this group's unit can join it.
+  const unit = canonicalEnforcementType(group.unit);
+  const eligible =
+    canGroup && unit
+      ? await db.parkMonitorApplication.findMany({
+          where: {
+            status: "APPROVED",
+            groupId: null,
+            enforcementType: { in: enforcementTypeCodes(unit) },
+          },
+          orderBy: [{ surname: "asc" }, { firstName: "asc" }],
+          take: 1000,
+          select: { id: true, firstName: true, surname: true, lga: true },
+        })
+      : [];
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
