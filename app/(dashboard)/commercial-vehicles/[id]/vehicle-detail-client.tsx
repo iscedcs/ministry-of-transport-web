@@ -146,6 +146,12 @@ export default function VehicleDetailClient({
 }: VehicleDetailClientProps) {
   const router = useRouter();
   const [vehicle, setVehicle] = useState<VehicleDetail>(initialVehicle);
+  // Pick up fresh server data after router.refresh(), so saved edits show.
+  const [serverVehicle, setServerVehicle] = useState(initialVehicle);
+  if (serverVehicle !== initialVehicle) {
+    setServerVehicle(initialVehicle);
+    setVehicle(initialVehicle);
+  }
   const [isPending, startTransition] = useTransition();
 
   // Modals

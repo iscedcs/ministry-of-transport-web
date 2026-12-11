@@ -11,6 +11,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { UserRole } from "@prisma/client";
+import { NURTW_VERIFY_ROLES } from "@/lib/nurtw-roles";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { ROLE_LABELS } from "@/lib/utils/labels";
@@ -124,6 +125,14 @@ const NAV_ITEMS: NavItem[] = [
     href: "/rtean",
     icon: "🚐",
     allowedRoles: [] as unknown as "ALL",
+  },
+
+  // ── NURTW verification (read-only checks against the Union's register) ──
+  {
+    label: "NURTW Check",
+    href: "/nurtw",
+    icon: "🔎",
+    allowedRoles: NURTW_VERIFY_ROLES,
   },
 
   // ── Logistics Module ──
