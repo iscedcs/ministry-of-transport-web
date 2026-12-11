@@ -8,7 +8,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { ReviewActions } from "./review-actions";
 import { PhotoControl } from "./photo-control";
-import { enforcementTypeLabel } from "@/lib/enforcement-type";
+import {
+  canonicalEnforcementType,
+  enforcementTypeLabel,
+} from "@/lib/enforcement-type";
+import { ChangeUnit } from "./change-unit";
 import { suggestedOperationLga } from "@/lib/enforcement-code";
 import {
   isEnforcementApprover,
@@ -106,7 +110,7 @@ export default async function ParkMonitorAppDetailsPage({ params }: { params: Pr
               <div><span className="text-muted-foreground block text-xs">Current Occupation</span>{app.currentOccupation || "None"}</div>
               <div><span className="text-muted-foreground block text-xs">Employer</span>{app.employer || "None"}</div>
               <div><span className="text-muted-foreground block text-xs">Position Held</span>{app.positionHeld || "None"}</div>
-              <div><span className="text-muted-foreground block text-xs">Enforcement Type</span>{enforcementTypeLabel(app.enforcementType)}</div>
+              <div><span className="text-muted-foreground block text-xs">{app.status === "APPROVED" ? "Unit (assigned)" : "Unit (applicant's choice)"}</span>{enforcementTypeLabel(app.enforcementType)}</div>
               <div><span className="text-muted-foreground block text-xs">Medically Fit?</span>{app.isMedicallyFit ? "Yes" : "No"}</div>
               <div><span className="text-muted-foreground block text-xs">Height</span>{app.height || "-"}</div>
               <div><span className="text-muted-foreground block text-xs">Weight</span>{app.weight || "-"}</div>
@@ -170,6 +174,7 @@ export default async function ParkMonitorAppDetailsPage({ params }: { params: Pr
                 app.operationLga || suggestedOperationLga(app)
               }
               requestedLga={app.preferredOperationLga}
+              requestedUnit={app.enforcementType}
             />
           )}
 
@@ -246,9 +251,23 @@ export default async function ParkMonitorAppDetailsPage({ params }: { params: Pr
                   </div>
                 ) : (
                   <p className="text-muted-foreground">
-                    Not in a group yet. An HOD can add them when forming a unit.
+                    Not in a group yet. An HOD can add them to a group of this unit.
                   </p>
                 )}
+                {isApprover &&
+                  (app.group ? (
+                    <p className="text-xs text-muted-foreground">
+                      To change the unit, remove them from the group first.
+                    </p>
+                  ) : (
+                    <div className="border-t pt-3">
+                      <ChangeUnit
+                        key={app.enforcementType}
+                        applicationId={app.id}
+                        currentUnit={canonicalEnforcementType(app.enforcementType) ?? ""}
+                      />
+                    </div>
+                  ))}
               </CardContent>
             </Card>
           )}

@@ -1,9 +1,12 @@
 /**
  * Enforcement units. The programme formerly called "Park Monitors" is now run
  * as four units: Transport Compliance, Special Enforcement, Retriever, and
- * Park Monitoring. The stored value is a stable code. An applicant starts on
- * DEFAULT_ENFORCEMENT_TYPE; an HOD can move a person to another unit when
- * grouping them.
+ * Park Monitoring. The stored value is a stable code.
+ *
+ * An applicant may say which unit they want, but the APPROVER assigns the unit,
+ * and that is what the ID card, vest and verification page carry. It can be
+ * changed afterwards by an approver. Grouping never changes it: a group only
+ * takes people already assigned to its unit.
  *
  * The order here is the order the dropdowns show.
  */
@@ -40,8 +43,26 @@ export function isEnforcementType(v: unknown): v is EnforcementType {
   return ENFORCEMENT_TYPES.some((t) => t.value === v);
 }
 
-export function enforcementTypeLabel(v: string | null | undefined): string {
+/** The current code for a stored value (old codes mapped), or null if unknown. */
+export function canonicalEnforcementType(
+  v: string | null | undefined,
+): EnforcementType | null {
   const code = (v && LEGACY_ENFORCEMENT_TYPES[v]) || v;
+  return isEnforcementType(code) ? code : null;
+}
+
+/** Every stored value that means this unit — for database filters. */
+export function enforcementTypeCodes(unit: EnforcementType): string[] {
+  return [
+    unit,
+    ...Object.keys(LEGACY_ENFORCEMENT_TYPES).filter(
+      (old) => LEGACY_ENFORCEMENT_TYPES[old] === unit,
+    ),
+  ];
+}
+
+export function enforcementTypeLabel(v: string | null | undefined): string {
+  const code = canonicalEnforcementType(v);
   return (
     ENFORCEMENT_TYPES.find((t) => t.value === code)?.label ??
     "Special Enforcement Unit"

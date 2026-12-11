@@ -26,6 +26,7 @@ import {
   DEFAULT_ENFORCEMENT_TYPE,
   ENFORCEMENT_GROUP_MIN_MEMBERS as MIN,
   ENFORCEMENT_TYPES,
+  canonicalEnforcementType,
   enforcementTypeLabel,
 } from "@/lib/enforcement-type";
 
@@ -48,15 +49,31 @@ export function CreateGroupForm({ eligible }: { eligible: Person[] }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [leader, setLeader] = useState("");
 
+  // Only people assigned to the chosen unit can be in its group.
+  const inUnit = useMemo(
+    () =>
+      eligible.filter(
+        (p) => canonicalEnforcementType(p.enforcementType) === unit,
+      ),
+    [eligible, unit],
+  );
+
   const visible = useMemo(() => {
     const t = search.trim().toLowerCase();
-    if (!t) return eligible;
-    return eligible.filter((p) =>
+    if (!t) return inUnit;
+    return inUnit.filter((p) =>
       `${p.firstName} ${p.surname} ${p.lga}`.toLowerCase().includes(t),
     );
-  }, [eligible, search]);
+  }, [inUnit, search]);
 
-  const chosen = eligible.filter((p) => selected.includes(p.id));
+  const chosen = inUnit.filter((p) => selected.includes(p.id));
+
+  function chooseUnit(next: string) {
+    setUnit(next);
+    // The people picked belong to the previous unit.
+    setSelected([]);
+    setLeader("");
+  }
   const enough = selected.length >= MIN;
   const leaderValid = leader !== "" && selected.includes(leader);
   const ready =
@@ -97,7 +114,7 @@ export function CreateGroupForm({ eligible }: { eligible: Person[] }) {
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1 sm:col-span-2">
             <Label>Unit</Label>
-            <Select value={unit} onValueChange={setUnit}>
+            <Select value={unit} onValueChange={chooseUnit}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -110,7 +127,7 @@ export function CreateGroupForm({ eligible }: { eligible: Person[] }) {
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              Everyone you add will be placed in this unit.
+              Only people assigned to this unit can be added.
             </p>
           </div>
           <div className="space-y-1">
@@ -148,8 +165,8 @@ export function CreateGroupForm({ eligible }: { eligible: Person[] }) {
           <div className="max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border">
             {visible.length === 0 ? (
               <p className="p-4 text-sm text-muted-foreground">
-                {eligible.length === 0
-                  ? "Everyone approved is already in a group."
+                {inUnit.length === 0
+                  ? `No one in the ${enforcementTypeLabel(unit)} is waiting for a group.`
                   : "No one matches your search."}
               </p>
             ) : (
@@ -167,7 +184,7 @@ export function CreateGroupForm({ eligible }: { eligible: Person[] }) {
                     {p.firstName} {p.surname}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {p.lga} · {enforcementTypeLabel(p.enforcementType)}
+                    {p.lga}
                   </span>
                 </label>
               ))

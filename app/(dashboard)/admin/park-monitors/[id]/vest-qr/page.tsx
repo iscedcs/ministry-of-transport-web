@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PrintButton } from "@/components/ui/print-button";
 import { enforcementDisplayCode, operationLgaOf } from "@/lib/enforcement-code";
+import { enforcementTypeLabel } from "@/lib/enforcement-type";
 
 /**
  * Reflective vest artwork for a Special Enforcement Unit member — the QR and
@@ -51,6 +52,7 @@ export default async function EnforcementVestQrPage({
       status: true,
       idCardIssued: true,
       idCode: true,
+      enforcementType: true,
     },
   });
 
@@ -62,6 +64,7 @@ export default async function EnforcementVestQrPage({
     .trim();
   const code = enforcementDisplayCode(app);
   const area = operationLgaOf(app);
+  const unit = enforcementTypeLabel(app.enforcementType);
 
   const base = process.env.NEXT_PUBLIC_APP_URL!;
   const verifyUrl = `${base}/verify/park-monitor/${app.id}`;
@@ -140,7 +143,7 @@ export default async function EnforcementVestQrPage({
           M.O.T
         </p>
         <p className="mt-1 text-center text-[15px] font-black uppercase tracking-wide">
-          Special Enforcement Unit
+          {unit}
         </p>
 
         <p className="mt-4 font-mono text-[26px] font-black tracking-tight">
@@ -158,7 +161,7 @@ export default async function EnforcementVestQrPage({
         <div className="mt-6 w-full border-t pt-3 text-center">
           <p className="text-[13px] font-bold uppercase">{name}</p>
           <p className="text-[11px] text-neutral-600">
-            Special Enforcement Unit · {area}
+            {unit} · {area}
           </p>
         </div>
       </div>

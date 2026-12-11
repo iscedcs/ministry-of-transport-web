@@ -16,13 +16,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   addGroupMembers,
   disbandEnforcementGroup,
   removeGroupMember,
@@ -31,7 +24,7 @@ import {
 } from "@/app/actions/enforcement-groups";
 import {
   ENFORCEMENT_GROUP_MIN_MEMBERS as MIN,
-  ENFORCEMENT_TYPES,
+  enforcementTypeLabel,
 } from "@/lib/enforcement-type";
 
 interface Member {
@@ -62,7 +55,7 @@ export function GroupManager({
 
   const [name, setName] = useState(group.name);
   const [area, setArea] = useState(group.area);
-  const [unit, setUnit] = useState(group.unit);
+  const unitName = enforcementTypeLabel(group.unit);
 
   const [search, setSearch] = useState("");
   const [toAdd, setToAdd] = useState<string[]>([]);
@@ -96,8 +89,7 @@ export function GroupManager({
     });
   }
 
-  const detailsChanged =
-    name !== group.name || area !== group.area || unit !== group.unit;
+  const detailsChanged = name !== group.name || area !== group.area;
 
   return (
     <div className="space-y-6">
@@ -105,7 +97,7 @@ export function GroupManager({
         <CardHeader>
           <CardTitle>Group details</CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1">
             <Label>Name</Label>
             <Input value={name} onChange={(e) => setName(e.target.value)} />
@@ -114,38 +106,18 @@ export function GroupManager({
             <Label>Area / LGA</Label>
             <Input value={area} onChange={(e) => setArea(e.target.value)} />
           </div>
-          <div className="space-y-1">
-            <Label>Unit</Label>
-            <Select value={unit} onValueChange={setUnit}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ENFORCEMENT_TYPES.map((t) => (
-                  <SelectItem key={t.value} value={t.value}>
-                    {t.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2">
             <Button
               disabled={!detailsChanged || pending}
               onClick={() =>
                 run(
-                  () => updateEnforcementGroup(group.id, { name, area, unit }),
+                  () => updateEnforcementGroup(group.id, { name, area }),
                   "Group updated.",
                 )
               }>
               {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Save changes
             </Button>
-            {unit !== group.unit && (
-              <span className="ml-3 text-xs text-muted-foreground">
-                All members will move to the new unit.
-              </span>
-            )}
           </div>
         </CardContent>
       </Card>
@@ -227,13 +199,14 @@ export function GroupManager({
         <CardHeader>
           <CardTitle>Add members</CardTitle>
           <CardDescription>
-            Approved people who are not in a group yet.
+            Approved members of the {unitName} who are not in a group yet.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {eligible.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Everyone approved is already in a group.
+              No one else in the {unitName} is waiting for a group. To add
+              someone from another unit, change their unit on their record first.
             </p>
           ) : (
             <>

@@ -15,6 +15,8 @@ import {
 import { isAnambraLga } from "@/lib/lga-code";
 import {
   DEFAULT_ENFORCEMENT_TYPE,
+  canonicalEnforcementType,
+  enforcementTypeLabel,
   isEnforcementType,
 } from "@/lib/enforcement-type";
 
@@ -283,6 +285,8 @@ export async function reviewParkMonitorApplication(
   notes: string,
   /** Required when approving: the Local Government of Operation the HOD assigns. */
   operationLga?: string,
+  /** Required when approving: the unit the approver assigns; printed on the ID card. */
+  unit?: string,
 ) {
   try {
     const session = await getSession();
@@ -327,6 +331,11 @@ export async function reviewParkMonitorApplication(
       }
       assignedLga = operationLga;
       data.operationLga = assignedLga;
+      // Same for the unit: the approver's choice replaces the applicant's.
+      if (!isEnforcementType(unit)) {
+        return { success: false, error: "Assign a unit before approving." };
+      }
+      data.enforcementType = unit;
       Object.assign(data, idCardIssueFields(id, session.userId), {
         rejectionReason: null,
         waitlistReason: null,
@@ -361,6 +370,58 @@ export async function reviewParkMonitorApplication(
       success: false,
       error:
         error instanceof Error ? error.message : "Failed to review application",
+    };
+  }
+}
+
+function groupedElsewhereError(group: { name: string; unit: string }): string {
+  return `This person is in the group "${group.name}", which belongs to the ${enforcementTypeLabel(group.unit)}. Remove them from the group (or disband it) before changing their unit.`;
+}
+
+/**
+ * Move an approved member to a different unit. The ID card, vest artwork and
+ * verification page follow at once; a card already printed needs reprinting.
+ */
+export async function changeEnforcementUnit(
+  applicationId: string,
+  unit: string,
+) {
+  try {
+    const session = await getSession();
+    if (!session || !isEnforcementApprover(session.role)) {
+      return { success: false, error: "Unauthorized." };
+    }
+    if (!isEnforcementType(unit)) {
+      return { success: false, error: "Choose a unit." };
+    }
+
+    // Conditional on not being grouped, so this cannot slip in while someone
+    // else is adding the person to a group of their old unit.
+    const changed = await db.parkMonitorApplication.updateMany({
+      where: { id: applicationId, status: "APPROVED", groupId: null },
+      data: { enforcementType: unit },
+    });
+    if (changed.count === 0) {
+      const app = await db.parkMonitorApplication.findUnique({
+        where: { id: applicationId },
+        select: { status: true, group: { select: { name: true, unit: true } } },
+      });
+      if (!app || app.status !== "APPROVED") {
+        return { success: false, error: "Only an approved member has a unit to change." };
+      }
+      if (app.group) {
+        return { success: false, error: groupedElsewhereError(app.group) };
+      }
+      return { success: false, error: "Could not change the unit. Try again." };
+    }
+
+    revalidateEnforcement(applicationId);
+    return { success: true };
+  } catch (error) {
+    console.error("[ChangeEnforcementUnit Error]", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to change unit",
     };
   }
 }
@@ -422,6 +483,7 @@ export async function setParkMonitorPhotoByStaff(
 export async function issueParkMonitorId(
   applicationId: string,
   operationLga?: string,
+  unit?: string,
 ) {
   try {
     const session = await getSession();
@@ -431,6 +493,7 @@ export async function issueParkMonitorId(
 
     const app = await db.parkMonitorApplication.findUnique({
       where: { id: applicationId },
+      include: { group: { select: { name: true, unit: true } } },
     });
     if (!app || app.status !== "APPROVED") {
       return { success: false, error: "Application is not approved." };
@@ -439,6 +502,12 @@ export async function issueParkMonitorId(
       return { success: false, error: "ID Card already issued." };
     }
     if (!app.idCardPhotoUrl) return { success: false, error: NO_PHOTO_ERROR };
+    if (!isEnforcementType(unit)) {
+      return { success: false, error: "Assign a unit first." };
+    }
+    if (app.group && canonicalEnforcementType(app.group.unit) !== unit) {
+      return { success: false, error: groupedElsewhereError(app.group) };
+    }
 
     // The HOD's choice wins; otherwise one already assigned, else what the
     // applicant asked for. It must be a real LGA — the ID number is built from it.
@@ -457,6 +526,7 @@ export async function issueParkMonitorId(
           data: {
             ...idCardIssueFields(applicationId, session.userId),
             operationLga: lga,
+            enforcementType: unit,
             // Keep a code already assigned; otherwise take the next one.
             idCode: app.idCode ?? (await nextIdCode(tx, lga)),
           },

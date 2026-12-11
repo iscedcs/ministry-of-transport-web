@@ -422,6 +422,9 @@ export function ApplyForm() {
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">
+              The Ministry confirms your unit when your application is approved.
+            </p>
           </div>
         </CardContent>
       </Card>

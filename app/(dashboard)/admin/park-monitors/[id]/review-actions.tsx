@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { Loader2 } from "lucide-react";
 import { ANAMBRA_LGAS } from "@/lib/consts";
+import { ENFORCEMENT_TYPES, enforcementTypeLabel } from "@/lib/enforcement-type";
 import {
   reviewParkMonitorApplication,
   issueParkMonitorId,
@@ -26,6 +27,7 @@ export function ReviewActions({
   hasPhoto,
   suggestedLga,
   requestedLga,
+  requestedUnit,
 }: {
   applicationId: string;
   canReview: boolean;
@@ -36,10 +38,15 @@ export function ReviewActions({
   suggestedLga: string;
   /** What the applicant typed/asked for, shown so the HOD can see when they change it. */
   requestedLga: string | null;
+  /** The unit on the application, shown as a hint — the approver still chooses. */
+  requestedUnit: string;
 }) {
   const [isPending, startTransition] = useTransition();
   const [notes, setNotes] = useState("");
   const [operationLga, setOperationLga] = useState(suggestedLga);
+  // Deliberately starts empty: pre-filling it would put everyone back on the
+  // default unit with a single click.
+  const [unit, setUnit] = useState("");
   const [actionType, setActionType] = useState<
     "APPROVED" | "REJECTED" | "WAITLISTED" | "ISSUE" | null
   >(null);
@@ -49,6 +56,10 @@ export function ReviewActions({
       toast.error(
         "Add the applicant's passport photograph first — the ID card is printed with it.",
       );
+      return;
+    }
+    if (status === "APPROVED" && !unit) {
+      toast.error("Assign a unit first.");
       return;
     }
     if (status === "APPROVED" && !operationLga) {
@@ -67,6 +78,7 @@ export function ReviewActions({
         status,
         notes,
         operationLga,
+        unit,
       );
       if (res.success) {
         toast.success(
@@ -83,9 +95,13 @@ export function ReviewActions({
   };
 
   const handleIssueId = () => {
+    if (!unit) {
+      toast.error("Assign a unit first.");
+      return;
+    }
     setActionType("ISSUE");
     startTransition(async () => {
-      const res = await issueParkMonitorId(applicationId, operationLga);
+      const res = await issueParkMonitorId(applicationId, operationLga, unit);
       if (res.success) {
         toast.success("ID card issued.");
       } else {
@@ -94,6 +110,29 @@ export function ReviewActions({
       setActionType(null);
     });
   };
+
+  const unitPicker = (
+    <div className="space-y-2">
+      <label className="text-sm font-medium">Assign Unit</label>
+      <Select value={unit} onValueChange={setUnit} disabled={isPending}>
+        <SelectTrigger>
+          <SelectValue placeholder="Choose this member's unit" />
+        </SelectTrigger>
+        <SelectContent>
+          {ENFORCEMENT_TYPES.map((t) => (
+            <SelectItem key={t.value} value={t.value}>
+              {t.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p className="text-xs text-muted-foreground">
+        Applicant chose{" "}
+        <span className="font-medium">{enforcementTypeLabel(requestedUnit)}</span>.
+        The unit you assign is printed on the ID card.
+      </p>
+    </div>
+  );
 
   // The HOD's choice is final: it overrides the applicant's request and is what
   // the ID card and the ID number carry.
@@ -137,6 +176,7 @@ export function ReviewActions({
                 box before approving.
               </p>
             )}
+            {unitPicker}
             {lgaPicker}
             <div className="space-y-2">
               <label className="text-sm font-medium">
@@ -188,6 +228,7 @@ export function ReviewActions({
 
         {canIssueId && (
           <div className="space-y-3 text-sm">
+            {unitPicker}
             {lgaPicker}
             <p className="text-muted-foreground">
               This application was approved before ID cards were generated

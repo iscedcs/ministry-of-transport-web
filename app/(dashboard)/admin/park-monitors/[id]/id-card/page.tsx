@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { PrintButton } from "@/components/ui/print-button";
 import { cr80PrintCss } from "@/lib/card-spec";
 import { enforcementDisplayCode, operationLgaOf } from "@/lib/enforcement-code";
+import { enforcementTypeLabel } from "@/lib/enforcement-type";
 
 /**
  * Park Monitor ID card — CR80 (ISO/IEC 7810 ID-1), front and back, laid out
@@ -50,6 +51,7 @@ export default async function ParkMonitorIdCardPage({
       idCardPhotoUrl: true,
       qrCodeUrl: true,
       idCode: true,
+      enforcementType: true,
     },
   });
 
@@ -63,6 +65,8 @@ export default async function ParkMonitorIdCardPage({
   // Where this member operates — the one the HOD assigned at approval, not
   // the applicant's own local government.
   const area = operationLgaOf(app);
+  // The unit the approver assigned.
+  const unit = enforcementTypeLabel(app.enforcementType);
 
   const base = process.env.NEXT_PUBLIC_APP_URL ?? "";
   const verifyUrl = `${base}/verify/park-monitor/${app.id}`;
@@ -150,7 +154,7 @@ export default async function ParkMonitorIdCardPage({
               {name}
             </h3>
             <p className="mt-1 text-center text-[15px] font-extrabold uppercase tracking-wider text-primary">
-              Special Enforcement Unit
+              {unit}
             </p>
 
             <div className="mt-3 w-full rounded-lg bg-gray-100 px-3 py-2 text-center">
@@ -218,7 +222,7 @@ export default async function ParkMonitorIdCardPage({
               M.O.T
             </p>
             <p className="text-[19px] font-extrabold uppercase leading-tight text-primary">
-              Special Enforcement Unit
+              {unit}
             </p>
 
             <p className="mt-2 font-mono text-[15px] font-extrabold text-slate-900">
@@ -241,7 +245,7 @@ export default async function ParkMonitorIdCardPage({
               {name}
             </p>
             <p className="text-[12px] font-semibold text-gray-600">
-              Special Enforcement Unit · {area}
+              {unit} · {area}
             </p>
           </div>
         </div>

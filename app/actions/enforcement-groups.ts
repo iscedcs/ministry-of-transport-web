@@ -5,6 +5,8 @@ import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import {
   ENFORCEMENT_GROUP_MIN_MEMBERS as MIN,
+  canonicalEnforcementType,
+  enforcementTypeCodes,
   isEnforcementType,
 } from "@/lib/enforcement-type";
 import { isEnforcementGrouper } from "@/lib/enforcement-roles";
@@ -17,8 +19,13 @@ import { isEnforcementGrouper } from "@/lib/enforcement-roles";
  *  - at least 5 members, always: creation needs 5+, and removing a member that
  *    would leave fewer than 5 is refused (disband the group instead)
  *  - only APPROVED applicants can be grouped, and each is in one group at a time
- *  - joining a group puts the person in that group's unit
+ *  - only people already assigned to the group's unit can join it. The unit is
+ *    set by the approver and printed on the ID card, so grouping never changes
+ *    it, and a group's unit is fixed once it is created
  */
+
+const UNAVAILABLE =
+  "Some selected people are no longer available (not approved, already in a group, or assigned to a different unit). Refresh and try again.";
 
 type Result<T = object> = ({ success: true } & T) | { success: false; error: string };
 
@@ -71,7 +78,8 @@ export async function createEnforcementGroup(
     const area = input.area?.trim();
     if (!name) return { success: false, error: "Enter a group name." };
     if (!area) return { success: false, error: "Enter the area this group covers." };
-    if (!isEnforcementType(input.unit)) {
+    const unit = input.unit;
+    if (!isEnforcementType(unit)) {
       return { success: false, error: "Choose a unit." };
     }
 
@@ -91,22 +99,25 @@ export async function createEnforcementGroup(
         data: {
           name,
           area,
-          unit: input.unit,
+          unit,
           leaderApplicationId: input.leaderApplicationId,
           createdByUserId: session.userId,
         },
       });
 
-      // Conditional update: only approved, not-yet-grouped people are taken.
-      // If anyone was grouped meanwhile the counts differ and we roll back.
+      // Conditional update: only approved, not-yet-grouped people of this unit
+      // are taken. If anyone changed meanwhile the counts differ and we roll back.
       const claimed = await tx.parkMonitorApplication.updateMany({
-        where: { id: { in: memberIds }, status: "APPROVED", groupId: null },
-        data: { groupId: group.id, enforcementType: input.unit },
+        where: {
+          id: { in: memberIds },
+          status: "APPROVED",
+          groupId: null,
+          enforcementType: { in: enforcementTypeCodes(unit) },
+        },
+        data: { groupId: group.id },
       });
       if (claimed.count !== memberIds.length) {
-        throw new Error(
-          "Some selected people are no longer available (not approved, or already in a group). Refresh and try again.",
-        );
+        throw new Error(UNAVAILABLE);
       }
       return group.id;
     });
@@ -135,16 +146,21 @@ export async function addGroupMembers(
 
     const group = await db.enforcementGroup.findUnique({ where: { id: groupId } });
     if (!group) return { success: false, error: "Group not found." };
+    const unit = canonicalEnforcementType(group.unit);
+    if (!unit) return { success: false, error: "This group has no valid unit." };
 
     await db.$transaction(async (tx) => {
       const claimed = await tx.parkMonitorApplication.updateMany({
-        where: { id: { in: ids }, status: "APPROVED", groupId: null },
-        data: { groupId, enforcementType: group.unit },
+        where: {
+          id: { in: ids },
+          status: "APPROVED",
+          groupId: null,
+          enforcementType: { in: enforcementTypeCodes(unit) },
+        },
+        data: { groupId },
       });
       if (claimed.count !== ids.length) {
-        throw new Error(
-          "Some selected people are no longer available (not approved, or already in a group). Refresh and try again.",
-        );
+        throw new Error(UNAVAILABLE);
       }
     });
 
@@ -254,9 +270,10 @@ export async function setGroupLeader(
   }
 }
 
+/** Rename a group or change its area. Its unit is fixed (see the rules above). */
 export async function updateEnforcementGroup(
   groupId: string,
-  input: { name: string; area: string; unit: string },
+  input: { name: string; area: string },
 ): Promise<Result> {
   try {
     const session = await requireGrouper();
@@ -266,20 +283,10 @@ export async function updateEnforcementGroup(
     const area = input.area?.trim();
     if (!name) return { success: false, error: "Enter a group name." };
     if (!area) return { success: false, error: "Enter the area this group covers." };
-    if (!isEnforcementType(input.unit)) {
-      return { success: false, error: "Choose a unit." };
-    }
 
-    await db.$transaction(async (tx) => {
-      await tx.enforcementGroup.update({
-        where: { id: groupId },
-        data: { name, area, unit: input.unit },
-      });
-      // Members always carry their group's unit.
-      await tx.parkMonitorApplication.updateMany({
-        where: { groupId },
-        data: { enforcementType: input.unit },
-      });
+    await db.enforcementGroup.update({
+      where: { id: groupId },
+      data: { name, area },
     });
 
     refresh(groupId);
