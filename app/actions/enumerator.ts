@@ -20,6 +20,8 @@ const ENUMERATION_ACTIONS = [
   "BOAT_RIDER_ONBOARDED",
   "CVR_VEHICLE_ONBOARDED",
   "CVR_DRIVER_ONBOARDED",
+  "RTEAN_VEHICLE_ONBOARDED",
+  "RTEAN_DRIVER_ONBOARDED",
 ];
 
 /** Roles permitted to view the enumerator dashboard. */
@@ -35,6 +37,8 @@ export interface EnumeratorStats {
   tracasDrivers: number;
   cvrVehicles: number;
   cvrDrivers: number;
+  rteanVehicles: number;
+  rteanDrivers: number;
   boats: number;
   boatRiders: number;
   massTransitVehicles: number;
@@ -66,6 +70,8 @@ export async function getEnumeratorDashboardStats(): Promise<
       tracasDrivers,
       cvrVehicles,
       cvrDrivers,
+      rteanVehicles,
+      rteanDrivers,
       boats,
       boatRiders,
       massTransitVehicles,
@@ -78,6 +84,8 @@ export async function getEnumeratorDashboardStats(): Promise<
       db.tracasDriver.count(),
       db.cvrVehicle.count(),
       db.cvrDriver.count(),
+      db.rteanVehicle.count(),
+      db.rteanDriver.count(),
       db.boat.count(),
       db.boatRider.count(),
       db.vehicle.count(),
@@ -119,6 +127,8 @@ export async function getEnumeratorDashboardStats(): Promise<
         tracasDrivers,
         cvrVehicles,
         cvrDrivers,
+        rteanVehicles,
+        rteanDrivers,
         boats,
         boatRiders,
         massTransitVehicles,

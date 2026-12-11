@@ -112,6 +112,7 @@ export async function getStickerUsage(
       db.tracasSticker.count({ where: { assignedVehicleId: { not: null } } }),
       db.vehicle.count({ where: { removedAt: null, ...hasSticker } }),
       db.cvrVehicle.count({ where: hasSticker }),
+      db.rteanVehicle.count({ where: hasSticker }),
       db.towingVan.count({ where: hasSticker }),
       db.logisticsVehicle.count({ where: hasSticker }),
       db.boatSticker.count({ where: { assignedBoatId: { not: null } } }),
@@ -163,11 +164,12 @@ export async function getStickerUsage(
   const months: StickerUsageMonth[] = [];
   for (let k = nowKey; k >= start; k = addMonths(k, -1)) months.push(ensure(k));
 
-  const [tracas, massTransit, cvr, towing, logistics, maritime] = current;
+  const [tracas, massTransit, cvr, rtean, towing, logistics, maritime] = current;
   const nowCount: Record<StickerService, number> = {
     TRACAS: tracas,
     MASS_TRANSIT: massTransit,
     CVR: cvr,
+    RTEAN: rtean,
     TOWING: towing,
     LOGISTICS: logistics,
     MARITIME: maritime,

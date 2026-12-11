@@ -118,6 +118,14 @@ const NAV_ITEMS: NavItem[] = [
     allowedRoles: [] as unknown as "ALL",
   },
 
+  // ── RTEAN Module ── same people as Commercial Vehicles (see lib/rtean-roles.ts)
+  {
+    label: "RTEAN",
+    href: "/rtean",
+    icon: "🚐",
+    allowedRoles: [] as unknown as "ALL",
+  },
+
   // ── Logistics Module ──
   {
     label: "Logistics",
@@ -348,7 +356,8 @@ export function DashboardSidebar({
       return hasTracasAccess(role);
     }
     // CVR visibility is dynamic — merge base roles with admin-configured extras.
-    if (item.href === "/commercial-vehicles") {
+    // RTEAN follows the same list.
+    if (item.href === "/commercial-vehicles" || item.href === "/rtean") {
       const effective = cvrAllowedRoles ?? [];
       return effective.includes(role);
     }

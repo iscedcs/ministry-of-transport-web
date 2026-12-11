@@ -20,6 +20,9 @@ interface CvrStickerScannerModalProps {
   onClose: () => void;
   onScanSuccess: (stickerCode: string) => Promise<void> | void;
   vehiclePlate?: string;
+  /** Override the wording when another register (e.g. RTEAN) uses this scanner. */
+  title?: string;
+  placeholder?: string;
 }
 
 export function CvrStickerScannerModal({
@@ -27,6 +30,8 @@ export function CvrStickerScannerModal({
   onClose,
   onScanSuccess,
   vehiclePlate,
+  title = "Scan Commercial Vehicle Sticker",
+  placeholder = "e.g. MOT-CVR-00492 or scan code",
 }: CvrStickerScannerModalProps) {
   const [manualCode, setManualCode] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
@@ -201,7 +206,7 @@ export function CvrStickerScannerModal({
             </div>
             <div>
               <DialogTitle className="text-xl font-bold text-white">
-                Scan Commercial Vehicle Sticker
+                {title}
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-400">
                 {vehiclePlate
@@ -260,7 +265,7 @@ export function CvrStickerScannerModal({
               <div className="flex gap-2">
                 <Input
                   id="manualSticker"
-                  placeholder="e.g. MOT-CVR-00492 or scan code"
+                  placeholder={placeholder}
                   value={manualCode}
                   onChange={(e) => setManualCode(e.target.value)}
                   className="bg-slate-900/90 border-slate-800 text-white placeholder:text-slate-500 rounded-xl"
