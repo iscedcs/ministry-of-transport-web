@@ -8,6 +8,9 @@
  * Each section below lists the roles that may already open its pages. Search
  * must never show someone a record they could not otherwise get to, so a new
  * section needs the same roles as the page it links to.
+ *
+ * The one exception is PLATE_CHECK_ROLES: vehicle inspection can look up any
+ * plate, but gets only the result line, not a way into the record.
  */
 import "server-only";
 
@@ -30,7 +33,14 @@ export interface SearchHit {
   title: string;
   detail: string;
   status?: string;
-  href: string;
+  /** Missing when the searcher may see the result but not open the record. */
+  href?: string;
+}
+
+/** A hit as a section finds it, before the searcher's access is applied. */
+interface Found extends SearchHit {
+  /** The public verification page, offered to those who cannot open `href`. */
+  publicHref?: string;
 }
 
 export interface SearchSection {
@@ -46,6 +56,8 @@ interface Query {
   words: string[];
   /** The ways the whole query could have been written as a plate number. */
   plates: string[];
+  /** Match nothing but plate numbers. */
+  plateOnly: boolean;
 }
 
 type Like = { contains: string; mode: "insensitive" };
@@ -55,6 +67,7 @@ const like = (value: string): Like => ({ contains: value, mode: "insensitive" })
 
 function parse(text: string): Query {
   return {
+    plateOnly: false,
     words: text.split(/\s+/).filter(Boolean).slice(0, 6),
     // Short variants would match nearly everything.
     plates: getPlateSearchVariants(text).filter((v) => v.length >= SEARCH_MIN_LENGTH),
@@ -67,10 +80,12 @@ function parse(text: string): Query {
  * plate was spaced or dashed.
  */
 function match<W>(q: Query, fields: Clause<W>[], plateFields: Clause<W>[] = []): W {
+  const byPlate = plateFields.flatMap((field) => q.plates.map((plate) => field(like(plate))));
+  if (q.plateOnly) return { OR: byPlate } as W;
   return {
     OR: [
       { AND: q.words.map((word) => ({ OR: fields.map((field) => field(like(word))) })) },
-      ...plateFields.flatMap((field) => q.plates.map((plate) => field(like(plate)))),
+      ...byPlate,
     ],
   } as W;
 }
@@ -89,8 +104,12 @@ const readable = (status: string | null | undefined) =>
 interface Section {
   label: string;
   roles: readonly UserRole[];
-  find: (q: Query, role: UserRole, take: number) => Promise<SearchHit[]>;
+  /** A vehicle register, so PLATE_CHECK_ROLES may search its plates. */
+  vehicles?: boolean;
+  find: (q: Query, role: UserRole, take: number) => Promise<Found[]>;
 }
+
+const PLATE_CHECK_ROLES: UserRole[] = ["VEHICLE_INSPECTION_OFFICER", "HOD_VIS"];
 
 /** The motor park and mass transit registers are open to all but TRACAS ICT. */
 const REGISTER_ROLES = SEARCH_ROLES.filter((r) => r !== "ICT_OFFICER_TRACAS");
@@ -325,6 +344,7 @@ function sections(cvrRoles: UserRole[]): Section[] {
     {
       label: "TRACAS vehicles",
       roles: FLEET_VIEW_ROLES,
+      vehicles: true,
       find: async (q, _role, take) => {
         const rows = await db.tracasVehicle.findMany({
           where: match<Prisma.TracasVehicleWhereInput>(
@@ -349,6 +369,7 @@ function sections(cvrRoles: UserRole[]): Section[] {
             category: true,
             ownerName: true,
             status: true,
+            authorityRef: true,
             assignedDriver: { select: { fullName: true } },
           },
           orderBy: { createdAt: "desc" },
@@ -365,6 +386,7 @@ function sections(cvrRoles: UserRole[]): Section[] {
           ),
           status: readable(v.status),
           href: `/tracas/${v.id}`,
+          publicHref: `/verify/tracas/${encodeURIComponent(v.authorityRef)}`,
         }));
       },
     },
@@ -403,6 +425,7 @@ function sections(cvrRoles: UserRole[]): Section[] {
     {
       label: "Commercial vehicles",
       roles: cvrRoles,
+      vehicles: true,
       find: async (q, _role, take) => {
         const rows = await db.cvrVehicle.findMany({
           where: match<Prisma.CvrVehicleWhereInput>(
@@ -475,6 +498,7 @@ function sections(cvrRoles: UserRole[]): Section[] {
     {
       label: "RTEAN vehicles",
       roles: cvrRoles,
+      vehicles: true,
       find: async (q, _role, take) => {
         const rows = await db.rteanVehicle.findMany({
           where: match<Prisma.RteanVehicleWhereInput>(
@@ -621,6 +645,7 @@ function sections(cvrRoles: UserRole[]): Section[] {
     {
       label: "Towing vans",
       roles: TOWING_BASE_VIEW_ROLES,
+      vehicles: true,
       find: async (q, _role, take) => {
         const rows = await db.towingVan.findMany({
           where: match<Prisma.TowingVanWhereInput>(
@@ -691,6 +716,7 @@ function sections(cvrRoles: UserRole[]): Section[] {
     {
       label: "Logistics vehicles",
       roles: LOGISTICS_BASE_VIEW_ROLES,
+      vehicles: true,
       find: async (q, _role, take) => {
         const rows = await db.logisticsVehicle.findMany({
           where: match<Prisma.LogisticsVehicleWhereInput>(
@@ -878,8 +904,12 @@ export async function globalSearch(
 ): Promise<{ searched: string[]; results: SearchSection[] }> {
   if (!SEARCH_ROLES.includes(role)) return { searched: [], results: [] };
 
-  const allowed = sections(await getCvrViewRoles()).filter((s) => s.roles.includes(role));
-  const searched = allowed.map((s) => s.label);
+  const allowed = sections(await getCvrViewRoles()).flatMap((s) => {
+    if (s.roles.includes(role)) return [{ ...s, plateOnly: false }];
+    if (s.vehicles && PLATE_CHECK_ROLES.includes(role)) return [{ ...s, plateOnly: true }];
+    return [];
+  });
+  const searched = allowed.map((s) => (s.plateOnly ? `${s.label} (plate number only)` : s.label));
 
   const query = text.trim().slice(0, 100);
   if (query.length < SEARCH_MIN_LENGTH) return { searched, results: [] };
@@ -888,11 +918,13 @@ export async function globalSearch(
   const results = await Promise.all(
     allowed.map(async (s) => {
       // One extra, to know whether the list was cut off.
-      const hits = await s.find(parsed, role, PER_SECTION + 1);
+      const found = await s.find({ ...parsed, plateOnly: s.plateOnly }, role, PER_SECTION + 1);
       return {
         label: s.label,
-        hits: hits.slice(0, PER_SECTION),
-        more: hits.length > PER_SECTION,
+        hits: found.slice(0, PER_SECTION).map(({ publicHref, ...hit }): SearchHit =>
+          s.plateOnly ? { ...hit, href: publicHref } : hit,
+        ),
+        more: found.length > PER_SECTION,
       };
     }),
   );

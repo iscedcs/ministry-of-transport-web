@@ -6,12 +6,28 @@ import Form from "next/form";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { requireRole } from "@/lib/auth";
-import { globalSearch, SEARCH_MIN_LENGTH } from "@/lib/global-search";
+import { globalSearch, SEARCH_MIN_LENGTH, type SearchHit } from "@/lib/global-search";
 import { SEARCH_ROLES } from "@/lib/search-roles";
 
 export const metadata = {
   title: "Search — Ministry of Transport",
 };
+
+function HitSummary({ hit }: { hit: SearchHit }) {
+  return (
+    <>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-foreground break-words">{hit.title}</p>
+        <p className="text-xs text-muted-foreground mt-0.5 break-words">{hit.detail}</p>
+      </div>
+      {hit.status && (
+        <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
+          {hit.status}
+        </span>
+      )}
+    </>
+  );
+}
 
 export default async function SearchPage({
   searchParams,
@@ -79,23 +95,17 @@ export default async function SearchPage({
             <ul className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-card">
               {section.hits.map((hit) => (
                 <li key={hit.id}>
-                  <Link
-                    href={hit.href}
-                    className="flex items-start justify-between gap-4 p-4 hover:bg-muted/30">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-foreground break-words">
-                        {hit.title}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5 break-words">
-                        {hit.detail}
-                      </p>
+                  {hit.href ? (
+                    <Link
+                      href={hit.href}
+                      className="flex items-start justify-between gap-4 p-4 hover:bg-muted/30">
+                      <HitSummary hit={hit} />
+                    </Link>
+                  ) : (
+                    <div className="flex items-start justify-between gap-4 p-4">
+                      <HitSummary hit={hit} />
                     </div>
-                    {hit.status && (
-                      <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
-                        {hit.status}
-                      </span>
-                    )}
-                  </Link>
+                  )}
                 </li>
               ))}
             </ul>

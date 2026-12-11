@@ -1,10 +1,11 @@
 "use server";
 
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { authorize } from "@/lib/auth";
 import { checkStoredUrl } from "@/lib/media-url";
-import { buildStaffSecurityCode } from "@/lib/staff-code";
+import { buildStaffSecurityCode, staffCodePrefix } from "@/lib/staff-code";
 
 export async function onboardParkStaff(data: {
   motorParkId: string;
@@ -58,33 +59,52 @@ export async function onboardParkStaff(data: {
       };
     }
 
-    // Determine next serial number
-    const maxSerial = await db.parkStaff.aggregate({
-      where: { motorParkId: park.id },
-      _max: { parkSerialNumber: true },
-    });
+    const prefix = staffCodePrefix(park.businessName, park.townCity);
+    let staff;
+    for (let attempt = 1; !staff; attempt++) {
+      // The next number must be new to this park, and also unused by any
+      // other park whose codes start the same way.
+      const [own, samePrefix] = await Promise.all([
+        db.parkStaff.aggregate({
+          where: { motorParkId: park.id },
+          _max: { parkSerialNumber: true },
+        }),
+        db.parkStaff.findMany({
+          where: { securityCode: { startsWith: prefix } },
+          select: { securityCode: true },
+        }),
+      ]);
+      const nextSerial =
+        Math.max(
+          own._max.parkSerialNumber ?? 0,
+          ...samePrefix.map((s) => Number(s.securityCode.slice(prefix.length)) || 0),
+        ) + 1;
 
-    const nextSerial = (maxSerial._max.parkSerialNumber || 0) + 1;
-
-    // MOT/Awk/Isc./001 — the format printed on the reflective vest, so the
-    // code an officer reads aloud matches the one worn. See lib/staff-code.ts.
-    const securityCode = buildStaffSecurityCode(
-      park.businessName,
-      park.townCity,
-      nextSerial,
-    );
-
-    const staff = await db.parkStaff.create({
-      data: {
-        motorParkId: park.id,
-        parkSerialNumber: nextSerial,
-        securityCode,
-        name: data.name,
-        role: data.role,
-        photoUrl: data.photoUrl,
-        profileUrl: "", // Will update after getting ID
-      },
-    });
+      try {
+        staff = await db.parkStaff.create({
+          data: {
+            motorParkId: park.id,
+            parkSerialNumber: nextSerial,
+            // MOT/Awk/Isc./001 — the format printed on the reflective vest, so
+            // the code an officer reads aloud matches the one worn.
+            securityCode: buildStaffSecurityCode(
+              park.businessName,
+              park.townCity,
+              nextSerial,
+            ),
+            name: data.name,
+            role: data.role,
+            photoUrl: data.photoUrl,
+            profileUrl: "", // Will update after getting ID
+          },
+        });
+      } catch (error) {
+        // Someone else took the number between reading and saving.
+        const taken =
+          error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+        if (!taken || attempt >= 5) throw error;
+      }
+    }
 
     // Update with actual profile URL
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL!;

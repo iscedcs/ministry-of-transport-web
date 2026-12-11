@@ -2,7 +2,9 @@
  * Park staff security codes.
  *
  * The code printed on the reflective vest reads MOT/Awk/Abb./001 — Ministry,
- * town, an abbreviation of the park, then the staff serial within that park.
+ * town, an abbreviation of the park, then a staff serial. Similarly named parks
+ * in one town share everything before the serial, so they also share its
+ * numbering: no two staff may carry the same code.
  * The generator produced MOT-ISCEDIGITALCON-0001 instead: the whole park name
  * squashed to fifteen characters, no town, and a four-digit serial. The code
  * an officer reads aloud has to be the code on the vest.
@@ -51,17 +53,25 @@ function parkPart(name: string): string {
   return source.charAt(0).toUpperCase() + source.slice(1, 3).toLowerCase();
 }
 
+/** "MOT/Awk/Isc./" — everything before the serial. */
+export function staffCodePrefix(
+  parkName: string,
+  town: string | null | undefined,
+): string {
+  return `MOT/${townPart(town)}/${parkPart(parkName)}./`;
+}
+
 /**
  * MOT/Awk/Isc./001
  *
  * @param parkName    the park's business name
  * @param town        the park's town or city
- * @param serial      the staff member's serial within that park, from 1
+ * @param serial      from 1; must be unused by every park with the same prefix
  */
 export function buildStaffSecurityCode(
   parkName: string,
   town: string | null | undefined,
   serial: number,
 ): string {
-  return `MOT/${townPart(town)}/${parkPart(parkName)}./${String(serial).padStart(3, "0")}`;
+  return staffCodePrefix(parkName, town) + String(serial).padStart(3, "0");
 }

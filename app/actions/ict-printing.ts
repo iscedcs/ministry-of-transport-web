@@ -368,7 +368,8 @@ const parkStaffSource: QueueSource<{
     ...wordFilter(terms, (t) => [
       { name: like(t) },
       { securityCode: like(t) },
-      { parkSerialNumber: like(t) },
+      // A number column, so it can only be matched exactly.
+      ...(/^\d{1,6}$/.test(t) ? [{ parkSerialNumber: Number(t) }] : []),
       { role: like(t) },
       { motorPark: { businessName: like(t) } },
     ]),
