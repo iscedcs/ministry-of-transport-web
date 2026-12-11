@@ -18,6 +18,7 @@
  */
 
 import { db } from "@/lib/db";
+import { INCLUDING_DEACTIVATED } from "@/lib/deactivation-filter";
 import { authorize, requireAuth } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 import { nextParkId, terminalDesignation } from "@/lib/park-id";
@@ -783,7 +784,7 @@ export async function commissionerApproveTerminal(
   const year = now.getFullYear();
   const certPrefix = isTemporal ? "ANS-MOT-TMP" : "ANS-MOT-MTC";
   const certCount = await db.motorPark.count({
-    where: { permitNumber: { startsWith: `${certPrefix}-${year}/` } },
+    where: { permitNumber: { startsWith: `${certPrefix}-${year}/` }, ...INCLUDING_DEACTIVATED },
   });
   const certificateNumber = `${certPrefix}-${year}/${String(certCount + 1).padStart(5, "0")}/T${terminal.terminalNumber}`;
 

@@ -18,6 +18,8 @@ import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { DeactivateRecord } from "@/components/deactivation/deactivate-record";
+import { DEACTIVATION_ROLES } from "@/lib/deactivation-roles";
 import { OwnerCompletionPanel } from "@/components/field-capture/owner-completion-panel";
 import { TerminalApplicationsPanel } from "@/components/mass-transit/terminal-applications-panel";
 import { FleetCertificateTermsPanel } from "@/components/mass-transit/certificate-terms-panel";
@@ -998,6 +1000,10 @@ export default async function FleetOperatorDetailPage({ params }: PageProps) {
           )}
         </CardContent>
       </Card>
+
+      {DEACTIVATION_ROLES.includes(session.role) && (
+        <DeactivateRecord kind="company" id={id} name={co.companyName} />
+      )}
     </div>
   );
 }

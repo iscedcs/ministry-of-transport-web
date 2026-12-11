@@ -89,7 +89,7 @@ export async function getEnumeratorDashboardStats(): Promise<
       db.boat.count(),
       db.boatRider.count(),
       db.vehicle.count(),
-      db.parkStaff.count(),
+      db.parkStaff.count({ where: { motorPark: { deactivatedAt: null } } }),
       db.auditLog.count({
         where: {
           performedByUserId: authz.session.userId,

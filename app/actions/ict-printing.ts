@@ -364,6 +364,7 @@ const parkStaffSource: QueueSource<{
 }> = {
   where: (terms) => ({
     status: "ACTIVE",
+    motorPark: { deactivatedAt: null },
     ...wordFilter(terms, (t) => [
       { name: like(t) },
       { securityCode: like(t) },

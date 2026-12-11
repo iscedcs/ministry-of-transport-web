@@ -14,13 +14,14 @@
  */
 
 import { db } from "@/lib/db";
+import { INCLUDING_DEACTIVATED } from "@/lib/deactivation-filter";
 
 export const PARK_ID_PREFIX = "ANS-MOT-PK";
 
 /** The next free Park ID, e.g. ANS-MOT-PK-000125. */
 export async function nextParkId(): Promise<string> {
   const last = await db.motorPark.findFirst({
-    where: { parkId: { startsWith: PARK_ID_PREFIX } },
+    where: { parkId: { startsWith: PARK_ID_PREFIX }, ...INCLUDING_DEACTIVATED },
     orderBy: { parkId: "desc" },
     select: { parkId: true },
   });
@@ -35,7 +36,7 @@ export async function nextParkId(): Promise<string> {
  */
 export async function nextParkIds(count: number): Promise<string[]> {
   const last = await db.motorPark.findFirst({
-    where: { parkId: { startsWith: PARK_ID_PREFIX } },
+    where: { parkId: { startsWith: PARK_ID_PREFIX }, ...INCLUDING_DEACTIVATED },
     orderBy: { parkId: "desc" },
     select: { parkId: true },
   });

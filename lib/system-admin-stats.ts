@@ -215,8 +215,8 @@ export async function getSystemAdminOverview(): Promise<SystemAdminOverview | nu
     db.user.count({ where: { role: { notIn: [...NON_STAFF_ROLES] } } }),
     db.user.count({ where: { role: "EXTERNAL_APPLICANT" } }),
     db.user.groupBy({ by: ["role"], _count: { _all: true } }),
-    db.parkStaff.count(),
-    db.parkStaff.count({ where: { status: "ACTIVE" } }),
+    db.parkStaff.count({ where: { motorPark: { deactivatedAt: null } } }),
+    db.parkStaff.count({ where: { status: "ACTIVE", motorPark: { deactivatedAt: null } } }),
     db.parkMonitorApplication.count({ where: { status: "APPROVED", idCardIssued: true } }),
     db.parkMonitorApplication.count({
       where: { status: { in: ["SUBMITTED", "UNDER_REVIEW", "WAITLISTED"] } },
@@ -225,7 +225,7 @@ export async function getSystemAdminOverview(): Promise<SystemAdminOverview | nu
     db.tracasDriver.count(),
     db.cvrDriver.count(),
     db.rteanDriver.count(),
-    db.driver.count(),
+    db.driver.count({ where: { company: { deactivatedAt: null } } }),
     db.boatRider.count(),
 
     db.payment.aggregate({ where: { status: "COMPLETED" }, _sum: { amount: true }, _count: { _all: true } }),

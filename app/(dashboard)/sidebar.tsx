@@ -12,6 +12,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { UserRole } from "@prisma/client";
 import { NURTW_VERIFY_ROLES } from "@/lib/nurtw-roles";
+import { DEACTIVATION_ROLES } from "@/lib/deactivation-roles";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { ROLE_LABELS } from "@/lib/utils/labels";
@@ -133,6 +134,14 @@ const NAV_ITEMS: NavItem[] = [
     href: "/nurtw",
     icon: "🔎",
     allowedRoles: NURTW_VERIFY_ROLES,
+  },
+
+  // ── Records taken out of use (parks and companies made in error) ──
+  {
+    label: "Deactivated",
+    href: "/admin/deactivated-records",
+    icon: "🚫",
+    allowedRoles: DEACTIVATION_ROLES,
   },
 
   // ── Logistics Module ──

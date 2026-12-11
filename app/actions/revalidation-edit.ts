@@ -214,7 +214,8 @@ export async function updateRevalidationApplication(
       }
 
       if (Object.keys(parkUpdates).length > 0) {
-        await tx.motorPark.update({
+        // updateMany: a deactivated park is skipped rather than failing the edit.
+        await tx.motorPark.updateMany({
           where: { id: current.motorParkId },
           data: parkUpdates,
         });

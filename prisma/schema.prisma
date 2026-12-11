@@ -407,6 +407,15 @@ model MotorPark {
   proximityVerdict      String?  @db.VarChar(20)
   proximityNotes        String?  @db.Text
 
+  /// Set when an Admin takes a record made in error out of use. Deactivated
+  /// records are hidden from every list, total and public lookup and cannot be
+  /// changed (see lib/deactivation-filter.ts). The snapshot holds what was
+  /// released or cancelled, so the record can be reactivated.
+  deactivatedAt        DateTime?
+  deactivatedByUserId  String?
+  deactivationReason   String?   @db.Text
+  deactivationSnapshot Json?
+
   // Relations
   applicant     User?                     @relation("ApplicationContact", fields: [contactUserId], references: [id])
   inspections   Inspection[]
@@ -729,6 +738,15 @@ model MassTransitCompany {
   approvedByUserId       String? // Commissioner or PS
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
+
+  /// Set when an Admin takes a record made in error out of use. Deactivated
+  /// records are hidden from every list, total and public lookup and cannot be
+  /// changed (see lib/deactivation-filter.ts). The snapshot holds what was
+  /// released or cancelled, so the record can be reactivated.
+  deactivatedAt        DateTime?
+  deactivatedByUserId  String?
+  deactivationReason   String?   @db.Text
+  deactivationSnapshot Json?
 
   // Relations
   applicant             User?                      @relation("ApplicationContact", fields: [contactUserId], references: [id])

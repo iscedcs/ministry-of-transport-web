@@ -95,7 +95,7 @@ export async function ensureMassTransitCompanyForRevalidation(
 
   // Already linked and exists?
   if (app.massTransitCompanyId) {
-    const existing = await db.massTransitCompany.findUnique({
+    const existing = await db.massTransitCompany.findFirst({
       where: { id: app.massTransitCompanyId },
       select: { id: true },
     });
