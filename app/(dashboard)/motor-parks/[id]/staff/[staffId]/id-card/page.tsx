@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { getSession } from "@/lib/auth";
+import { canAccessParkStaff } from "@/lib/park-access";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -29,6 +31,8 @@ export default async function StaffIdCardPage({
   params: Promise<{ id: string; staffId: string }>;
 }) {
   const { id, staffId } = await params;
+  const session = await getSession();
+  if (!session || !(await canAccessParkStaff(session, id))) notFound();
 
   const staff = await db.parkStaff.findUnique({
     where: { id: staffId },

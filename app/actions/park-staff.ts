@@ -6,6 +6,9 @@ import { revalidatePath } from "next/cache";
 import { authorize } from "@/lib/auth";
 import { checkStoredUrl } from "@/lib/media-url";
 import { buildStaffSecurityCode, staffCodePrefix } from "@/lib/staff-code";
+import { canAccessParkStaff } from "@/lib/park-access";
+
+const NOT_YOUR_PARK = "You can only manage staff at your own motor park.";
 
 export async function onboardParkStaff(data: {
   motorParkId: string;
@@ -28,6 +31,9 @@ export async function onboardParkStaff(data: {
       "EXTERNAL_APPLICANT",
     ]);
     if (!authz.ok) return { success: false, error: authz.error };
+    if (!(await canAccessParkStaff(authz.session, data.motorParkId))) {
+      return { success: false, error: NOT_YOUR_PARK };
+    }
 
     const photoProblem = checkStoredUrl(data.photoUrl, "Staff photograph");
     if (photoProblem) return { success: false, error: photoProblem };
@@ -140,6 +146,17 @@ export async function deleteParkStaff(staffId: string, parkId: string) {
       "EXTERNAL_APPLICANT",
     ]);
     if (!authz.ok) return { success: false, error: authz.error };
+
+    // Checked against the park the staff member is really at, not the one the
+    // caller names.
+    const staff = await db.parkStaff.findUnique({
+      where: { id: staffId },
+      select: { motorParkId: true },
+    });
+    if (!staff) return { success: false, error: "Staff member not found" };
+    if (!(await canAccessParkStaff(authz.session, staff.motorParkId))) {
+      return { success: false, error: NOT_YOUR_PARK };
+    }
 
     await db.parkStaff.delete({
       where: { id: staffId },
