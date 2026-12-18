@@ -236,6 +236,7 @@ function sections(cvrRoles: UserRole[]): Section[] {
     {
       label: "Mass transit vehicles",
       roles: REGISTER_ROLES,
+      vehicles: true,
       find: async (q, _role, take) => {
         const rows = await db.vehicle.findMany({
           where: match<Prisma.VehicleWhereInput>(
@@ -901,12 +902,22 @@ function sections(cvrRoles: UserRole[]): Section[] {
 export async function globalSearch(
   text: string,
   role: UserRole,
+  options: {
+    /**
+     * Treat `text` as a plate number: search only the vehicle registers, and
+     * only their plates. For showing "what the Ministry holds on this plate"
+     * beside another check. Each role still sees only what it may already see.
+     */
+    plateOnly?: boolean;
+  } = {},
 ): Promise<{ searched: string[]; results: SearchSection[] }> {
   if (!SEARCH_ROLES.includes(role)) return { searched: [], results: [] };
 
   const allowed = sections(await getCvrViewRoles()).flatMap((s) => {
-    if (s.roles.includes(role)) return [{ ...s, plateOnly: false }];
-    if (s.vehicles && PLATE_CHECK_ROLES.includes(role)) return [{ ...s, plateOnly: true }];
+    // `limited`: this role may check a plate here but not open the record.
+    if (options.plateOnly && !s.vehicles) return [];
+    if (s.roles.includes(role)) return [{ ...s, plateOnly: Boolean(options.plateOnly), limited: false }];
+    if (s.vehicles && PLATE_CHECK_ROLES.includes(role)) return [{ ...s, plateOnly: true, limited: true }];
     return [];
   });
   const searched = allowed.map((s) => (s.plateOnly ? `${s.label} (plate number only)` : s.label));
@@ -922,7 +933,7 @@ export async function globalSearch(
       return {
         label: s.label,
         hits: found.slice(0, PER_SECTION).map(({ publicHref, ...hit }): SearchHit =>
-          s.plateOnly ? { ...hit, href: publicHref } : hit,
+          s.limited ? { ...hit, href: publicHref } : hit,
         ),
         more: found.length > PER_SECTION,
       };

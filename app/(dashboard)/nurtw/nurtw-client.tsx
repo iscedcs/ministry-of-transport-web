@@ -1,14 +1,16 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Camera, CheckCircle2, Search, SearchX, AlertCircle } from "lucide-react";
+import Link from "next/link";
+import { Camera, CheckCircle2, Search, SearchX, AlertCircle, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CvrStickerScannerModal } from "@/components/cvr/cvr-sticker-scanner-modal";
-import { verifyWithNurtw } from "@/app/actions/nurtw";
+import { findMinistryRecordsForPlate, verifyWithNurtw } from "@/app/actions/nurtw";
 import type { NurtwCheck, NurtwResult } from "@/lib/nurtw";
+import type { SearchSection } from "@/lib/global-search";
 
 const CHECKS: { type: NurtwCheck["type"]; label: string; help: string }[] = [
   {
@@ -39,6 +41,8 @@ export default function NurtwClient() {
   const [stickerCode, setStickerCode] = useState("");
   const [number, setNumber] = useState("");
   const [result, setResult] = useState<NurtwResult | null>(null);
+  // What the Ministry's own registers hold under the plate. Ours, not NURTW's.
+  const [records, setRecords] = useState<SearchSection[] | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
 
@@ -53,15 +57,25 @@ export default function NurtwClient() {
   const edit = (set: (v: string) => void) => (value: string) => {
     set(value);
     setResult(null);
+    setRecords(null);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!ready || isPending) return;
     setResult(null);
+    setRecords(null);
     startTransition(async () => {
       try {
+        // A plate check also asks our own registers about that plate. The two
+        // are independent: if NURTW cannot answer, what we hold still shows.
+        const ours =
+          needsPlate && plateNumber.trim()
+            ? findMinistryRecordsForPlate(plateNumber).catch(() => null)
+            : Promise.resolve(null);
         setResult(await verifyWithNurtw({ type, plateNumber, stickerCode, number }));
+        const found = await ours;
+        setRecords(found?.ok ? found.sections : null);
       } catch {
         setResult({ ok: false, error: "The check did not go through. Please try again." });
       }
@@ -90,6 +104,7 @@ export default function NurtwClient() {
             onClick={() => {
               setType(c.type);
               setResult(null);
+              setRecords(null);
             }}
             className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
               type === c.type
@@ -221,6 +236,29 @@ export default function NurtwClient() {
               </dl>
             )}
 
+            {result.answer.found && type === "sticker" && (
+              <div className="rounded-xl border border-border/60 bg-background/60 p-4 space-y-3">
+                <p className="text-sm text-foreground">
+                  NURTW does not give the plate number or the driver from a
+                  sticker alone. To see whether this sticker belongs to the
+                  vehicle in front of you, add its plate number.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 cursor-pointer"
+                  onClick={() => {
+                    setType("combined");
+                    setResult(null);
+                    setRecords(null);
+                    setTimeout(() => document.getElementById("nurtwPlate")?.focus(), 0);
+                  }}>
+                  <Plus className="w-4 h-4" /> Check with the plate number too
+                </Button>
+              </div>
+            )}
+
             {!result.answer.found && (
               <p className="text-sm text-foreground">
                 NURTW does not say why. Check what you entered against the
@@ -245,6 +283,69 @@ export default function NurtwClient() {
           </div>
         )}
       </div>
+
+      {records && needsPlate && (
+        <section className="rounded-2xl border border-border/60 bg-card p-5 space-y-3">
+          <div>
+            <h2 className="text-base font-bold text-foreground">
+              What the Ministry holds for this plate
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              From the Ministry&apos;s own registers, not from NURTW. NURTW does
+              not give an owner or driver.
+            </p>
+          </div>
+          {records.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No vehicle with this plate number is on a Ministry register you can
+              search.
+            </p>
+          ) : (
+            records.map((section) => (
+              <div key={section.label} className="space-y-1.5">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {section.label}
+                </h3>
+                <ul className="divide-y divide-border/60 rounded-xl border border-border/60">
+                  {section.hits.map((hit) => {
+                    const body = (
+                      <>
+                        <span className="font-mono text-sm font-semibold text-foreground">
+                          {hit.title}
+                        </span>
+                        {hit.status && (
+                          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                            {hit.status}
+                          </span>
+                        )}
+                        {hit.detail && (
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            {hit.detail}
+                          </span>
+                        )}
+                      </>
+                    );
+                    return (
+                      <li key={hit.id} className="px-3 py-2">
+                        {hit.href ? (
+                          <Link href={hit.href} className="block hover:underline">
+                            {body}
+                          </Link>
+                        ) : (
+                          body
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {section.more && (
+                  <p className="text-xs text-muted-foreground">More than this match.</p>
+                )}
+              </div>
+            ))
+          )}
+        </section>
+      )}
 
       <CvrStickerScannerModal
         isOpen={isScannerOpen}

@@ -11,7 +11,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { UserRole } from "@prisma/client";
-import { NURTW_VERIFY_ROLES } from "@/lib/nurtw-roles";
+import { NURTW_FIGURES_ROLES, NURTW_VERIFY_ROLES } from "@/lib/nurtw-roles";
 import { DEACTIVATION_ROLES } from "@/lib/deactivation-roles";
 import { AIRS_PAGE_ROLES } from "@/lib/airs-roles";
 import { cn } from "@/lib/utils";
@@ -143,6 +143,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/nurtw",
     icon: "🔎",
     allowedRoles: NURTW_VERIFY_ROLES,
+  },
+  {
+    label: "NURTW Figures",
+    href: "/nurtw/figures",
+    icon: "📊",
+    allowedRoles: NURTW_FIGURES_ROLES,
   },
 
   // ── Records taken out of use (parks and companies made in error) ──
@@ -501,8 +507,8 @@ export function DashboardSidebar({
                 ? TRACAS_SECTION_PREFIXES.some(
                     (p) => pathname === p || pathname.startsWith(`${p}/`),
                   )
-                : item.href === "/dashboard"
-                  ? pathname === "/dashboard"
+                : item.href === "/dashboard" || item.href === "/nurtw"
+                  ? pathname === item.href
                   : pathname.startsWith(item.href);
 
               return (
