@@ -45,6 +45,7 @@ export const userCreateSchema = z.object({
     "ICT_OFFICER_TRACAS",
     "ENUMERATOR",
     "TRACAS_MD",
+    "AIRS_OFFICER",
   ]),
   asinNumber: z.string().regex(ASIN_REGEX, "Invalid ASIN format").optional(),
   departmentId: z.string().optional(),

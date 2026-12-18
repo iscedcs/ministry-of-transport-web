@@ -15,6 +15,8 @@ import {
   type FleetApplicationListItem,
 } from "@/app/actions/mass-transit";
 import { Button } from "@/components/ui/button";
+import { ExportExcelButton } from "@/components/export-excel-button";
+import { REGISTER_EXPORT_ROLES } from "@/lib/export-roles";
 import { StatusPill } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/misc";
 import { APPLICATION_STATUS_OPTIONS as STATUS_OPTIONS } from "@/lib/utils/labels";
@@ -95,11 +97,23 @@ export default async function FleetOperatorsPage({ searchParams }: PageProps) {
               : "Mass transit company & fleet operator registrations"}
           </p>
         </div>
-        {(isApplicant || isEnumerator) && (
-          <Button asChild>
-            <Link href="/fleet-operators/apply">+ New Application</Link>
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {REGISTER_EXPORT_ROLES.includes(session.role) && (
+            <ExportExcelButton
+              href="/fleet-operators/export"
+              params={{
+                status: params.status,
+                terminalStatus: params.terminalStatus,
+                search: params.search,
+              }}
+            />
+          )}
+          {(isApplicant || isEnumerator) && (
+            <Button asChild>
+              <Link href="/fleet-operators/apply">+ New Application</Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Vehicle Submission Reminder */}

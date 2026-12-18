@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { isAirsOfficer } from "@/lib/airs-roles";
 
 export type RevalidationDraftData = {
   motorParkId?: string;
@@ -68,7 +69,7 @@ export async function loadRevalidationDraft() {
 
 export async function saveRevalidationDraft(step: number, data: Partial<RevalidationDraftData>) {
   const session = await getSession();
-  if (!session) throw new Error("Unauthorized");
+  if (!session || isAirsOfficer(session.role)) throw new Error("Unauthorized");
 
   await db.revalidationDraft.upsert({
     where: { userId: session.userId },

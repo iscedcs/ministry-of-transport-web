@@ -45,6 +45,11 @@ export default async function DashboardPage() {
     redirect("/tracas-approvals");
   }
 
+  // An AIRS officer has the one page, not the Ministry dashboard.
+  if (session.role === "AIRS_OFFICER") {
+    redirect("/airs");
+  }
+
   const summary = await getParkStatusSummary();
   const stats = summary.success ? summary.data! : null;
 

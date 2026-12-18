@@ -11,8 +11,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { UserRole } from "@prisma/client";
-import { NURTW_VERIFY_ROLES } from "@/lib/nurtw-roles";
+import { NURTW_FIGURES_ROLES, NURTW_VERIFY_ROLES } from "@/lib/nurtw-roles";
 import { DEACTIVATION_ROLES } from "@/lib/deactivation-roles";
+import { AIRS_PAGE_ROLES } from "@/lib/airs-roles";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { ROLE_LABELS } from "@/lib/utils/labels";
@@ -46,6 +47,14 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard",
     icon: "📊",
     allowedRoles: "ALL",
+  },
+
+  // ── AIRS (outside revenue agency): approved parks and their Excel download ──
+  {
+    label: "Approved Items",
+    href: "/airs",
+    icon: "🧾",
+    allowedRoles: AIRS_PAGE_ROLES,
   },
 
   // ── Executive Approvals ──
@@ -134,6 +143,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/nurtw",
     icon: "🔎",
     allowedRoles: NURTW_VERIFY_ROLES,
+  },
+  {
+    label: "NURTW Figures",
+    href: "/nurtw/figures",
+    icon: "📊",
+    allowedRoles: NURTW_FIGURES_ROLES,
   },
 
   // ── Records taken out of use (parks and companies made in error) ──
@@ -393,6 +408,16 @@ export function DashboardSidebar({
     if (role === "TRACAS_MD" && item.href === "/dashboard") {
       return false;
     }
+    // An AIRS officer is not Ministry staff, so "ALL" (which means every
+    // Ministry role) does not include them: they see only the entries that
+    // name their role, and their landing page is /airs, not /dashboard.
+    if (role === "AIRS_OFFICER") {
+      return (
+        item.allowedRoles !== "ALL" &&
+        item.href !== TRACAS_HUB_PLACEHOLDER &&
+        item.allowedRoles.includes(role)
+      );
+    }
     if (item.allowedRoles !== "ALL" && !item.allowedRoles.includes(role)) {
       return false;
     }
@@ -482,8 +507,8 @@ export function DashboardSidebar({
                 ? TRACAS_SECTION_PREFIXES.some(
                     (p) => pathname === p || pathname.startsWith(`${p}/`),
                   )
-                : item.href === "/dashboard"
-                  ? pathname === "/dashboard"
+                : item.href === "/dashboard" || item.href === "/nurtw"
+                  ? pathname === item.href
                   : pathname.startsWith(item.href);
 
               return (

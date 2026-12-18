@@ -20,9 +20,13 @@ import { getSessionFromCookie, type SessionPayload } from "./session";
 // ==================== ROLE GROUPS ====================
 // Reference: docs/ROLES_AND_DUTIES.md
 
-/** All Ministry staff roles (internal users provisioned by PS / Admin) */
+/**
+ * All Ministry staff roles (internal users provisioned by PS / Admin).
+ * An AIRS officer works for the revenue service, not the Ministry, so is not
+ * in this list (see lib/airs-roles.ts).
+ */
 export const MINISTRY_ROLES: UserRole[] = (Object.keys(UserRole) as UserRole[]).filter(
-  (r) => r !== "EXTERNAL_APPLICANT"
+  (r) => r !== "EXTERNAL_APPLICANT" && r !== "AIRS_OFFICER"
 );
 
 /** Roles with executive approval authority (Commissioner + PS) */
@@ -60,6 +64,19 @@ export async function getSession(): Promise<SessionPayload | null> {
  * @returns The current session payload (guaranteed non-null)
  */
 export async function requireAuth(): Promise<SessionPayload> {
+  const session = await requireSession();
+  // Most of the platform asks only "is someone logged in?" and then treats any
+  // non-applicant as Ministry staff. An AIRS officer is neither, so they are
+  // turned away here and reach only what asks for their role by name
+  // (requireRole with AIRS_OFFICER in the list).
+  if (session.role === "AIRS_OFFICER") {
+    redirect("/unauthorized");
+  }
+  return session;
+}
+
+/** A valid session for any role, AIRS included. Redirects to /login if none. */
+async function requireSession(): Promise<SessionPayload> {
   const session = await getSessionFromCookie();
   if (!session) {
     redirect("/login");
@@ -78,7 +95,9 @@ export async function requireAuth(): Promise<SessionPayload> {
 export async function requireRole(
   allowedRoles: UserRole[],
 ): Promise<SessionPayload> {
-  const session = await requireAuth();
+  // Not requireAuth(): that turns AIRS away, and a role list that names
+  // AIRS_OFFICER is exactly the case where they should get in.
+  const session = await requireSession();
   if (!allowedRoles.includes(session.role)) {
     redirect("/unauthorized");
   }
@@ -208,6 +227,7 @@ export function ownsApplication(
   session: SessionPayload,
   applicantUserId: string,
 ): boolean {
+  if (session.role === "AIRS_OFFICER") return false; // outside agency: owns nothing
   if (session.role !== "EXTERNAL_APPLICANT") return true; // Ministry staff bypass ownership
   return session.userId === applicantUserId;
 }

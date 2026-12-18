@@ -8,6 +8,7 @@ import { authorize } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 import { askNurtw, type NurtwCheck, type NurtwResult } from "@/lib/nurtw";
 import { NURTW_VERIFY_ROLES } from "@/lib/nurtw-roles";
+import { globalSearch, SEARCH_MIN_LENGTH, type SearchSection } from "@/lib/global-search";
 
 const CHECK_NAMES: Record<NurtwCheck["type"], string> = {
   plate: "plate",
@@ -20,6 +21,27 @@ const clean = (value: unknown, max: number) => {
   const text = typeof value === "string" ? value.trim() : "";
   return text.length <= max ? text : "";
 };
+
+/**
+ * What the Ministry's own registers hold under a plate number, to show beside
+ * a NURTW plate check. NURTW's answer carries no owner or driver; ours may.
+ *
+ * Nothing is sent to NURTW here, and this is the Ministry's own data, shown as
+ * such. It is the same plate search every officer already has, so it never
+ * shows a role a record it could not otherwise reach.
+ */
+export async function findMinistryRecordsForPlate(
+  plateNumber: string,
+): Promise<{ ok: true; sections: SearchSection[] } | { ok: false; error: string }> {
+  const authz = await authorize(NURTW_VERIFY_ROLES);
+  if (!authz.ok) return { ok: false, error: authz.error };
+
+  const plate = clean(plateNumber, 30);
+  if (plate.length < SEARCH_MIN_LENGTH) return { ok: true, sections: [] };
+
+  const { results } = await globalSearch(plate, authz.session.role, { plateOnly: true });
+  return { ok: true, sections: results };
+}
 
 export async function verifyWithNurtw(input: {
   type: NurtwCheck["type"];
