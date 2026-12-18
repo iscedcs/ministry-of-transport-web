@@ -23,6 +23,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { INCLUDING_DEACTIVATED } from "@/lib/deactivation-filter";
+import { massTransitFilter } from "@/lib/mass-transit-filter";
 import { nextParkIds, terminalDesignation } from "@/lib/park-id";
 import { isRevalidation } from "@/lib/application-type";
 import { createRevalidationFromApplication } from "@/lib/revalidation-from-application";
@@ -520,26 +521,8 @@ export async function listFleetApplications(filters?: {
     where.capturedByUserId = session.userId;
   }
 
-  if (filters?.status && filters.status !== "ALL") {
-    where.applicationStatus = filters.status;
-  }
-
-  if (filters?.terminalStatus) {
-    where.terminals = {
-      some: {
-        addedAt: { not: null },
-        motorParkId: null,
-        applicationStatus: filters.terminalStatus,
-      },
-    };
-  }
-
-  if (filters?.search) {
-    where.OR = [
-      { companyName: { contains: filters.search, mode: "insensitive" } },
-      { cacNumber: { contains: filters.search, mode: "insensitive" } },
-    ];
-  }
+  // Status, terminal status and search: shared with the Excel export.
+  Object.assign(where, massTransitFilter(filters ?? {}));
 
   const [companies, total] = await Promise.all([
     db.massTransitCompany.findMany({
