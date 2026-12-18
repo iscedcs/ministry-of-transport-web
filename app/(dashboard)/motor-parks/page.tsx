@@ -14,6 +14,8 @@ import type { MotorParkListItem } from "@/app/actions/motor-park";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/misc";
+import { ExportExcelButton } from "@/components/export-excel-button";
+import { REGISTER_EXPORT_ROLES } from "@/lib/export-roles";
 import { APPLICATION_STATUS_OPTIONS as STATUS_OPTIONS } from "@/lib/utils/labels";
 import { fmtDateShort as formatDate } from "@/lib/utils/format";
 
@@ -83,11 +85,19 @@ export default async function MotorParksPage({ searchParams }: PageProps) {
               : `${total} application${total !== 1 ? "s" : ""} total`}
           </p>
         </div>
-        {(isApplicant || isEnumerator) && (
-          <Button asChild>
-            <Link href="/motor-parks/apply">New Application</Link>
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {REGISTER_EXPORT_ROLES.includes(session.role) && (
+            <ExportExcelButton
+              href="/motor-parks/export"
+              params={{ status, search }}
+            />
+          )}
+          {(isApplicant || isEnumerator) && (
+            <Button asChild>
+              <Link href="/motor-parks/apply">New Application</Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Search — a plain GET form, so it runs once on submit rather than on

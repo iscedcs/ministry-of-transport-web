@@ -3,6 +3,7 @@
 import { db } from "@/lib/db";
 import { checkStoredUrl } from "@/lib/media-url";
 import { getSession } from "@/lib/auth";
+import { isAirsOfficer } from "@/lib/airs-roles";
 import { clearRevalidationDraft } from "./revalidation-draft";
 
 /**
@@ -130,7 +131,9 @@ export async function getExistingParkForRevalidation(asset?: {
 export async function submitRevalidationApplication(_prevState: any, formData: FormData) {
   try {
     const session = await getSession();
-    if (!session) return { success: false, error: "Unauthorized" };
+    if (!session || isAirsOfficer(session.role)) {
+      return { success: false, error: "Unauthorized" };
+    }
 
     const asinNumber = formData.get("asinNumber") as string;
     const existingApprovalNum = formData.get("existingApprovalNum") as string;

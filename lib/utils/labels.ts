@@ -21,6 +21,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   ENUMERATOR: "Enumerator (Fleet & Driver Onboarding)",
   TRACAS_MD: "Ag. MD/CEO — TRACAS",
   PARK_MONITOR: "Park Monitor",
+  AIRS_OFFICER: "AIRS Officer (Anambra Internal Revenue Service)",
   EXTERNAL_APPLICANT: "External Applicant",
 };
 

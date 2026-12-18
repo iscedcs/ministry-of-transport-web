@@ -13,6 +13,7 @@ import { usePathname } from "next/navigation";
 import type { UserRole } from "@prisma/client";
 import { NURTW_VERIFY_ROLES } from "@/lib/nurtw-roles";
 import { DEACTIVATION_ROLES } from "@/lib/deactivation-roles";
+import { AIRS_PAGE_ROLES } from "@/lib/airs-roles";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { ROLE_LABELS } from "@/lib/utils/labels";
@@ -46,6 +47,14 @@ const NAV_ITEMS: NavItem[] = [
     href: "/dashboard",
     icon: "📊",
     allowedRoles: "ALL",
+  },
+
+  // ── AIRS (outside revenue agency): approved parks and their Excel download ──
+  {
+    label: "Approved Motor Parks",
+    href: "/airs",
+    icon: "🧾",
+    allowedRoles: AIRS_PAGE_ROLES,
   },
 
   // ── Executive Approvals ──
@@ -392,6 +401,16 @@ export function DashboardSidebar({
     // The TRACAS MD lands on her approvals dashboard.
     if (role === "TRACAS_MD" && item.href === "/dashboard") {
       return false;
+    }
+    // An AIRS officer is not Ministry staff, so "ALL" (which means every
+    // Ministry role) does not include them: they see only the entries that
+    // name their role, and their landing page is /airs, not /dashboard.
+    if (role === "AIRS_OFFICER") {
+      return (
+        item.allowedRoles !== "ALL" &&
+        item.href !== TRACAS_HUB_PLACEHOLDER &&
+        item.allowedRoles.includes(role)
+      );
     }
     if (item.allowedRoles !== "ALL" && !item.allowedRoles.includes(role)) {
       return false;

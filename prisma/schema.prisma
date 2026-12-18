@@ -41,6 +41,7 @@ enum UserRole {
   ICT_OFFICER_TRACAS // ICT Officer scoped to TRACAS only (driver IDs + letters of authority)
   ENUMERATOR // Field enumeration — onboards vehicles & drivers across all modules
   TRACAS_MD // Ag. MD/CEO, Transport Company of Anambra State — first-stage letter approval
+  AIRS_OFFICER // Anambra Internal Revenue Service — outside agency; read-only revenue view of approved parks (see lib/airs-roles.ts)
 }
 
 /// Approval chain for a TRACAS Letter of Authority.

@@ -33,6 +33,7 @@ import {
 import { decryptFromToken, refreshSession } from "@/lib/session";
 import { atmaProxy } from "@/lib/atma/proxy";
 import { isAtmaPath } from "@/lib/atma/routes";
+import { AIRS_HOME, AIRS_ROLE } from "@/lib/airs-roles";
 
 // ==================== ROUTE CONFIGURATION ====================
 
@@ -176,6 +177,25 @@ async function motProxy(request: NextRequest) {
   // From here: user is authenticated
   if (!isAuthenticated) {
     return NextResponse.next();
+  }
+
+  // 4b. An AIRS officer is an outside agency, not Ministry staff. Rather than
+  // list everything they may not open (and miss the next page someone adds),
+  // list the little they may: their own page, its Excel download, and the
+  // routes that let anyone sign out or see the "not allowed" screen. Server
+  // actions are POSTs to a page, so this also stops them being called from
+  // anywhere else; lib/auth.ts refuses them again inside the action.
+  if (session.role === AIRS_ROLE) {
+    const allowed =
+      pathname === AIRS_HOME ||
+      pathname.startsWith(`${AIRS_HOME}/`) ||
+      pathname === "/dashboard" ||
+      pathname === "/unauthorized" ||
+      pathname === "/logout" ||
+      pathname.startsWith("/api/auth/");
+    if (!allowed) {
+      return NextResponse.redirect(new URL(AIRS_HOME, request.url));
+    }
   }
 
   // 5. Role guards — Executive-only routes

@@ -10,6 +10,9 @@ import Link from "next/link";
 import { CheckSquare, Building2, Search, Bus } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { QueueFilters } from "./queue-filters";
+import { STATUS_TABS, findStatusTab, queueWhere } from "@/lib/revalidation-queue-filter";
+import { ExportExcelButton } from "@/components/export-excel-button";
+import { REGISTER_EXPORT_ROLES } from "@/lib/export-roles";
 
 const PER_PAGE = 25;
 
@@ -28,34 +31,6 @@ const getCachedLgaCounts = unstable_cache(
   ["revalidation-lga-counts"],
   { revalidate: 300, tags: ["revalidation-lgas"] },
 );
-
-/** Groups the workflow's many statuses into the tabs staff actually think in. */
-const STATUS_TABS: { value: string; label: string; match: string[] }[] = [
-  { value: "", label: "All", match: [] },
-  { value: "MASS_TRANSIT", label: "Mass Transit", match: [] },
-  { value: "SUBMITTED", label: "Awaiting review", match: ["SUBMITTED", "UNDER_REVIEW"] },
-  {
-    value: "INSPECTION",
-    label: "Inspection",
-    match: [
-      "PENDING_PS_INSPECTION_APPROVAL",
-      "INSPECTION_SCHEDULED",
-      "INSPECTION_IN_PROGRESS",
-    ],
-  },
-  {
-    value: "APPROVALS",
-    label: "In approval",
-    match: [
-      "INSPECTION_COMPLETED",
-      "PENDING_HOD_APPROVAL",
-      "PENDING_PS_APPROVAL",
-      "PENDING_COMMISSIONER_APPROVAL",
-    ],
-  },
-  { value: "APPROVED", label: "Approved", match: ["APPROVED"] },
-  { value: "REJECTED", label: "Rejected", match: ["REJECTED", "REVOKED"] },
-];
 
 function getClaimedFacilitiesCount(facilitiesJson: unknown): number {
   if (!facilitiesJson) return 0;
@@ -102,8 +77,7 @@ export default async function RevalidationQueuePage({ searchParams }: PageProps)
 
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
-  const isMassTransitTab = sp.status === "MASS_TRANSIT";
-  const statusTab = STATUS_TABS.find((t) => t.value && t.value === sp.status);
+  const statusTab = findStatusTab(sp.status);
   const lga = (sp.lga ?? "").trim();
   const page = Math.max(1, Number(sp.page ?? 1) || 1);
 
@@ -116,24 +90,7 @@ export default async function RevalidationQueuePage({ searchParams }: PageProps)
     ...(isInspector
       ? { inspectionTeam: { some: { userId: session.userId } } }
       : {}),
-    ...(isMassTransitTab
-      ? { serviceCategory: "MASS_TRANSIT" }
-      : statusTab && statusTab.match.length > 0
-        ? { status: { in: statusTab.match as Prisma.EnumApplicationStatusFilter["in"] } }
-        : {}),
-    ...(lga ? { lga } : {}),
-    ...(q
-      ? {
-          OR: [
-            { parkName: { contains: q, mode: "insensitive" } },
-            { ownerName: { contains: q, mode: "insensitive" } },
-            { townCommunity: { contains: q, mode: "insensitive" } },
-            { phoneNumber: { contains: q } },
-            { asinNumber: { contains: q } },
-            { revalidationNumber: { contains: q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
+    ...queueWhere({ q, status: sp.status, lga }),
   };
 
   const filtered = Boolean(q || statusTab || lga);
@@ -227,20 +184,28 @@ export default async function RevalidationQueuePage({ searchParams }: PageProps)
             applications.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-center bg-muted/60 px-3 py-1.5 rounded-lg border text-xs font-medium text-muted-foreground">
-          <span>
-            {filtered ? (
-              <>
-                Showing <strong className="text-foreground">{total}</strong> of{" "}
-                {grandTotal}
-              </>
-            ) : (
-              <>
-                Total Submissions:{" "}
-                <strong className="text-foreground">{grandTotal}</strong>
-              </>
-            )}
-          </span>
+        <div className="flex flex-wrap items-center gap-3 self-start sm:self-center">
+          {REGISTER_EXPORT_ROLES.includes(session.role) && (
+            <ExportExcelButton
+              href="/admin/revalidation-queue/export"
+              params={{ q, status: sp.status, lga }}
+            />
+          )}
+          <div className="flex items-center gap-2 bg-muted/60 px-3 py-1.5 rounded-lg border text-xs font-medium text-muted-foreground">
+            <span>
+              {filtered ? (
+                <>
+                  Showing <strong className="text-foreground">{total}</strong> of{" "}
+                  {grandTotal}
+                </>
+              ) : (
+                <>
+                  Total Submissions:{" "}
+                  <strong className="text-foreground">{grandTotal}</strong>
+                </>
+              )}
+            </span>
+          </div>
         </div>
       </div>
 
