@@ -23,10 +23,14 @@ import type { ExportColumn } from "@/lib/xlsx-export";
 
 export const APPROVED_PARK_STATUSES = ["APPROVED", "TEMPORAL_APPROVAL"] as const;
 
+/** Where a park came from: applied for as a park, or made from a mass transit company's terminal. */
+export type ParkType = "Motor park" | "Mass transit terminal";
+
 export interface ApprovedParkRow {
   id: string;
   parkId: string | null;
   name: string;
+  type: ParkType;
   facilityType: string | null;
   /** The transport company or union that runs the park, if one is named. */
   operator: string | null;
@@ -95,6 +99,9 @@ export const PARK_REGISTER_SELECT = {
     take: 1,
     select: { monthlyFeeAmount: true, approvedAt: true, validUntil: true },
   },
+  // A mass transit terminal becomes a park on approval, carrying the company's
+  // monthly levy. It is on this register as a park; this marks which ones.
+  terminal: { select: { id: true } },
 } satisfies Prisma.MotorParkSelect;
 
 type ParkRecord = Prisma.MotorParkGetPayload<{ select: typeof PARK_REGISTER_SELECT }>;
@@ -108,6 +115,7 @@ export function toRegisterRow(p: ParkRecord): ApprovedParkRow {
     id: p.id,
     parkId: p.parkId,
     name: clean(p.businessName),
+    type: p.terminal ? "Mass transit terminal" : "Motor park",
     facilityType: clean(p.facilityType) || null,
     operator: clean(p.transportCompanyName) || null,
     owner: clean(p.contactPerson),
@@ -153,7 +161,7 @@ async function loadApprovedParks(): Promise<{ rows: ApprovedParkRow[]; truncated
 }
 
 const haystack = (r: ApprovedParkRow) =>
-  [r.name, r.operator, r.owner, r.phone, r.asin, r.parkId, r.address, r.townCity, r.lga, r.permitNumber]
+  [r.name, r.type, r.operator, r.owner, r.phone, r.asin, r.parkId, r.address, r.townCity, r.lga, r.permitNumber]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -198,6 +206,7 @@ export async function getApprovedParkRegister(
 export const APPROVED_PARK_COLUMNS: ExportColumn<ApprovedParkRow>[] = [
   { header: "S/N", width: 6, kind: "number", value: (_r, i) => i + 1 },
   { header: "Park name", width: 34, value: (r) => r.name },
+  { header: "Type", width: 20, value: (r) => r.type },
   { header: "Park ID", width: 18, value: (r) => r.parkId },
   { header: "ASIN", width: 18, value: (r) => r.asin },
   { header: "Owner / manager", width: 26, value: (r) => r.owner },
@@ -257,5 +266,196 @@ export async function getVehicleCounts(): Promise<{ label: string; count: number
     { label: "RTEAN", count: rtean },
     { label: "Towing vans", count: towing },
     { label: "Logistics", count: logistics },
+  ];
+}
+
+// ── Other approved items that carry a fee ──────────────────────────────────
+// A mass transit company's terminals are already on the parks register above,
+// each carrying the company's monthly levy. This register is the same money
+// seen by PAYER: one row per approved company, with how many terminals it has.
+// Its fee must never be added to the parks total, or the same levy counts twice.
+// Logistics has no parks behind it, so its rows stand alone.
+
+export type PayerKind = "mass-transit" | "logistics";
+
+export interface PayerRow {
+  id: string;
+  name: string;
+  /** "Mass transit company", "Logistics company" or "Logistics (individual)". */
+  type: string;
+  contact: string;
+  phone: string;
+  email: string;
+  asin: string;
+  cac: string;
+  address: string;
+  /** Approved terminals (mass transit) or declared vehicles (logistics). */
+  units: number;
+  approval: string;
+  approvedOn: Date | null;
+  validUntil: Date | null;
+  permitNumber: string | null;
+  monthlyFeeKobo: number | null;
+  assessedFeeKobo: number | null;
+}
+
+export interface PayerRegister {
+  rows: PayerRow[];
+  all: PayerRow[];
+  truncated: boolean;
+}
+
+const approvalLabel = (status: string) =>
+  status === "APPROVED" ? "Approved" : status === "TEMPORAL_APPROVAL" ? "Temporary approval" : status;
+
+async function loadMassTransit(): Promise<{ rows: PayerRow[]; truncated: boolean }> {
+  const companies = await db.massTransitCompany.findMany({
+    where: { applicationStatus: { in: [...APPROVED_PARK_STATUSES] } },
+    orderBy: { companyName: "asc" },
+    take: MAX_EXPORT_ROWS + 1,
+    select: {
+      id: true,
+      companyName: true,
+      contactPerson: true,
+      contactPhone: true,
+      contactEmail: true,
+      asinNumber: true,
+      cacNumber: true,
+      address: true,
+      applicationStatus: true,
+      approvedAt: true,
+      permitIssuedAt: true,
+      permitExpiresAt: true,
+      permitNumber: true,
+      monthlyLevyAmount: true,
+      assessedFeeAmount: true,
+      _count: {
+        select: { terminals: { where: { applicationStatus: { in: [...APPROVED_PARK_STATUSES] } } } },
+      },
+      // As for parks: an approval through revalidation carries the fee and the
+      // dates in force, so they win over the company's own fields.
+      revalidations: {
+        where: { status: "APPROVED" },
+        orderBy: { approvedAt: "desc" },
+        take: 1,
+        select: { monthlyFeeAmount: true, approvedAt: true, validUntil: true },
+      },
+    },
+  });
+  return {
+    truncated: companies.length > MAX_EXPORT_ROWS,
+    rows: companies.slice(0, MAX_EXPORT_ROWS).map((c) => {
+      const reval = c.revalidations[0];
+      return {
+        id: c.id,
+        name: clean(c.companyName),
+        type: "Mass transit company",
+        contact: clean(c.contactPerson),
+        phone: clean(c.contactPhone),
+        email: clean(c.contactEmail),
+        asin: clean(c.asinNumber),
+        cac: clean(c.cacNumber),
+        address: clean(c.address),
+        units: c._count.terminals,
+        approval: approvalLabel(String(c.applicationStatus)),
+        approvedOn: reval?.approvedAt ?? c.approvedAt ?? c.permitIssuedAt ?? null,
+        validUntil: reval?.validUntil ?? c.permitExpiresAt ?? null,
+        permitNumber: c.permitNumber,
+        monthlyFeeKobo: reval?.monthlyFeeAmount ?? c.monthlyLevyAmount ?? null,
+        assessedFeeKobo: c.assessedFeeAmount ?? null,
+      };
+    }),
+  };
+}
+
+async function loadLogistics(): Promise<{ rows: PayerRow[]; truncated: boolean }> {
+  const applicants = await db.logisticsApplicant.findMany({
+    where: { applicationStatus: { in: [...APPROVED_PARK_STATUSES] } },
+    orderBy: [{ companyName: "asc" }, { contactPerson: "asc" }],
+    take: MAX_EXPORT_ROWS + 1,
+    select: {
+      id: true,
+      applicantType: true,
+      companyName: true,
+      contactPerson: true,
+      contactPhone: true,
+      contactEmail: true,
+      asinNumber: true,
+      cacNumber: true,
+      address: true,
+      applicationStatus: true,
+      commissionerApprovedAt: true,
+      permitIssuedAt: true,
+      permitNumber: true,
+      monthlyFeeAmount: true,
+      _count: { select: { vehicles: true } },
+    },
+  });
+  return {
+    truncated: applicants.length > MAX_EXPORT_ROWS,
+    rows: applicants.slice(0, MAX_EXPORT_ROWS).map((a) => ({
+      id: a.id,
+      name: clean(a.companyName) || clean(a.contactPerson),
+      type: a.applicantType === "COMPANY" ? "Logistics company" : "Logistics (individual)",
+      contact: clean(a.contactPerson),
+      phone: clean(a.contactPhone),
+      email: clean(a.contactEmail),
+      asin: clean(a.asinNumber),
+      cac: clean(a.cacNumber),
+      address: clean(a.address),
+      units: a._count.vehicles,
+      approval: approvalLabel(String(a.applicationStatus)),
+      approvedOn: a.commissionerApprovedAt ?? a.permitIssuedAt ?? null,
+      // A logistics approval has no expiry date of its own.
+      validUntil: null,
+      permitNumber: a.permitNumber,
+      monthlyFeeKobo: a.monthlyFeeAmount ?? null,
+      assessedFeeKobo: null,
+    })),
+  };
+}
+
+const payerText = (r: PayerRow) =>
+  [r.name, r.type, r.contact, r.phone, r.asin, r.cac, r.address, r.permitNumber]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+export async function getPayerRegister(
+  kind: PayerKind,
+  filters: { q?: string } = {},
+): Promise<PayerRegister> {
+  const { rows: all, truncated } = kind === "mass-transit" ? await loadMassTransit() : await loadLogistics();
+  const words = (filters.q ?? "")
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 2)
+    .slice(0, 6);
+  const rows = words.length === 0 ? all : all.filter((r) => words.every((w) => payerText(r).includes(w)));
+  return { rows, all, truncated };
+}
+
+/** Excel columns for a payer register. `unitHeader` names what is counted. */
+export function payerColumns(unitHeader: string, isMassTransit: boolean): ExportColumn<PayerRow>[] {
+  return [
+    { header: "S/N", width: 6, kind: "number", value: (_r, i) => i + 1 },
+    { header: isMassTransit ? "Company" : "Company / operator", width: 34, value: (r) => r.name },
+    { header: "Type", width: 22, value: (r) => r.type },
+    { header: "CAC number", width: 16, value: (r) => r.cac },
+    { header: "ASIN", width: 18, value: (r) => r.asin },
+    { header: "Contact person", width: 26, value: (r) => r.contact },
+    { header: "Phone", width: 16, value: (r) => r.phone },
+    { header: "Email", width: 28, value: (r) => r.email },
+    { header: "Address", width: 32, value: (r) => r.address },
+    { header: unitHeader, width: 12, kind: "number", value: (r) => r.units },
+    { header: "Approval", width: 18, value: (r) => r.approval },
+    { header: "Approved on", width: 14, kind: "date", value: (r) => r.approvedOn },
+    { header: "Valid until", width: 14, kind: "date", value: (r) => r.validUntil },
+    { header: "Permit number", width: 20, value: (r) => r.permitNumber },
+    { header: "Monthly fee", width: 16, kind: "naira", value: (r) => r.monthlyFeeKobo },
+    ...(isMassTransit
+      ? [{ header: "Assessed registration fee", width: 18, kind: "naira" as const, value: (r: PayerRow) => r.assessedFeeKobo }]
+      : []),
   ];
 }

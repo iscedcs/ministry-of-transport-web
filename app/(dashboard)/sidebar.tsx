@@ -51,7 +51,7 @@ const NAV_ITEMS: NavItem[] = [
 
   // ── AIRS (outside revenue agency): approved parks and their Excel download ──
   {
-    label: "Approved Motor Parks",
+    label: "Approved Items",
     href: "/airs",
     icon: "🧾",
     allowedRoles: AIRS_PAGE_ROLES,
